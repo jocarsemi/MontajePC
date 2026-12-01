@@ -1499,6 +1499,12 @@ img{max-width:100%}
   </section>
 </template>
 
+<template id="tpl-editor">
+  <section class="view" data-view="editor">
+    <div id="editor-root"></div>
+  </section>
+</template>
+   
   <script>
 /* ============================================================
    BLOQUE 3 (3A) — MÓDULO DATA
@@ -5394,7 +5400,8 @@ const UI = (function(){
     "teacher":         { title:"Panel docente",        crumbs:"Gestión local",               tpl:"tpl-teacher" },
     "settings":        { title:"Configuración",        crumbs:"Preferencias y datos",        tpl:"tpl-settings" },
     "incident":        { title:"Incidencia",           crumbs:"Resolución en seis fases",    tpl:"tpl-incident" },
-    "result":          { title:"Resultado",            crumbs:"Informe de resolución",       tpl:"tpl-result" }
+    "result": { title:"Resultado", crumbs:"Informe de resolución", tpl:"tpl-result" },
+"editor": { title:"Editor de incidencias", crumbs:"Crea y gestiona incidencias personalizadas", tpl:"tpl-editor" }
   };
 
   function goto(view, opts){
@@ -5429,7 +5436,8 @@ const UI = (function(){
       "teacher":       renderTeacher,
       "settings":      renderSettings,
       "incident":      renderIncident,
-      "result":        renderResult
+      "result":        renderResult,
+       "editor": () => { if (window.__renderEditor) window.__renderEditor(); }
     };
     if (handlers[view]) handlers[view](section, opts||{});
   }
