@@ -7036,9 +7036,8 @@ function renderEditorList(root){
   };
 }
 
-
 /* ============================================================
-   7.9. Render Formulario (CORREGIDO)
+   7.9. Render Formulario (Corregido Null y Eventos)
    ============================================================ */
 function renderEditorForm(root, d){
   const wrap = document.createElement("section");
@@ -7066,8 +7065,9 @@ function renderEditorForm(root, d){
       ${inputField("Usuario", "user", d.user)} ${inputField("Departamento", "department", d.department)}
       ${inputField("Equipo", "equipment", d.equipment)} ${inputField("SO", "os", d.os)}
     </div>
-    <div class="field mt-3"><label>Descripción *</label><textarea class="textarea" name="description" rows="3">${esc(d.description)}</textarea></div>`;
-  bindInputs(s1.body, d, ["id","title","category","difficulty","slaMin","priority","user","department","equipment","os","description"]);
+    <div class="field mt-3"><label>Descripción *</label><textarea class="textarea" id="desc" rows="3">${esc(d.description)}</textarea></div>`;
+  bindInputs(s1.body, d, ["id","title","category","difficulty","slaMin","priority","user","department","equipment","os"]);
+  s1.body.querySelector("#desc").oninput = e => d.description = e.target.value;
   form.appendChild(s1.root);
 
   // 2. Síntomas
