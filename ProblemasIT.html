@@ -6698,16 +6698,13 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 /* ============================================================
-   BLOQUE 7 — EDITOR DE INCIDENCIAS PERSONALIZADAS (v2)
-   Sin monkey-patching. Se integra con el dispatcher del bloque 6
-   mediante window.__renderEditor y la plantilla tpl-editor.
+   BLOQUE 7 — EDITOR DE INCIDENCIAS PERSONALIZADAS (v3 corregido)
    ============================================================ */
 
 /* ============================================================
-   7.1. STORAGE custom — persistencia de incidencias del profesor
+   7.1. STORAGE custom
    ============================================================ */
 (function extendStorage(){
-
   const KEY_CUSTOM = "itsc.customIncidents.v1";
 
   STORAGE.loadCustomIncidents = function(){
@@ -6728,21 +6725,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const arr = STORAGE.loadCustomIncidents().filter(x => x.id !== id);
     return STORAGE.saveCustomIncidents(arr);
   };
-
-  STORAGE.getCustomIncident = function(id){
-    return STORAGE.loadCustomIncidents().find(x => x.id === id) || null;
-  };
-
 })();
 
 
 /* ============================================================
-   7.2. Registro CUSTOM_INCIDENTS (caché en memoria)
+   7.2. CUSTOM_INCIDENTS
    ============================================================ */
 const CUSTOM_INCIDENTS = (function(){
-
   let cache = null;
-
   function reload(){
     cache = {};
     STORAGE.loadCustomIncidents().forEach(inc => {
@@ -6750,28 +6740,22 @@ const CUSTOM_INCIDENTS = (function(){
     });
     return cache;
   }
-
-  function ensure(){
-    if (!cache) reload();
-    return cache;
-  }
-
-  function get(id){ ensure(); return cache[id] || null; }
-  function list(){ ensure(); return Object.values(cache); }
-  function has(id){ ensure(); return !!cache[id]; }
-  function allIds(){ ensure(); return Object.keys(cache); }
-
-  return { reload, get, list, has, allIds };
+  function ensure(){ if (!cache) reload(); return cache; }
+  return {
+    reload,
+    get: (id) => { ensure(); return cache[id] || null; },
+    list: () => { ensure(); return Object.values(cache); },
+    has: (id) => { ensure(); return !!cache[id]; },
+    allIds: () => { ensure(); return Object.keys(cache); }
+  };
 })();
 
 
 /* ============================================================
-   7.3. getIncident unificado + parche de ENGINE.findIncident
+   7.3. getIncident unificado + parche ENGINE
    ============================================================ */
 const getIncident = function(id){
-  const custom = CUSTOM_INCIDENTS.get(id);
-  if (custom) return custom;
-  return INCIDENTS[id] || null;
+  return CUSTOM_INCIDENTS.get(id) || INCIDENTS[id] || null;
 };
 
 (function patchEngineFindIncident(){
@@ -6783,37 +6767,23 @@ const getIncident = function(id){
   };
 })();
 
-function getAllIncidentIds(){
-  return INCIDENT_IDS.concat(CUSTOM_INCIDENTS.allIds());
-}
-
 
 /* ============================================================
-   7.4. Parche de PROFILE.recordIncident para incidencias custom
+   7.4. Parche PROFILE.recordIncident
    ============================================================ */
 (function patchProfileRecord(){
-
   const originalRecord = PROFILE.recordIncident;
 
   PROFILE.recordIncident = function(session, scoringResult){
     const inc = getIncident(session.incidentId);
-    if (!inc){
-      console.warn("[ITSC] Incidencia no encontrada al registrar:", session.incidentId);
-      return null;
-    }
+    if (!inc) return null;
 
     const isCustom = !INCIDENTS[session.incidentId];
-
-    /* Intento limpio: inyectar temporalmente en INCIDENTS.
-       Si Object.freeze lo impide, caemos al fallback manual. */
     if (isCustom){
-      try {
-        INCIDENTS[session.incidentId] = inc;
-      } catch(e){ /* freeze activo */ }
+      try { INCIDENTS[session.incidentId] = inc; } catch(e){}
     }
 
     if (isCustom && !INCIDENTS[session.incidentId]){
-      /* Fallback: registro manual sin insignias ni desafíos */
       const st = PROFILE.get();
       st.counters.totalIncidents++;
       st.counters.totalScore += scoringResult.final;
@@ -6821,8 +6791,7 @@ function getAllIncidentIds(){
       if (scoringResult.final > st.counters.bestScore) st.counters.bestScore = scoringResult.final;
 
       const cat = st.byCategory[inc.category] || { done:0, ok:0, score:0 };
-      cat.done++;
-      cat.score += scoringResult.final;
+      cat.done++; cat.score += scoringResult.final;
       if (scoringResult.success) cat.ok++;
       st.byCategory[inc.category] = cat;
 
@@ -6836,76 +6805,56 @@ function getAllIncidentIds(){
       }
 
       st.history.unshift({
-        incidentId: inc.id,
-        category: inc.category,
-        title: inc.title,
-        score: scoringResult.final,
-        success: scoringResult.success,
-        seconds: session.elapsedSec,
-        at: Date.now(),
-        mode: session.mode
+        incidentId: inc.id, category: inc.category, title: inc.title,
+        score: scoringResult.final, success: scoringResult.success,
+        seconds: session.elapsedSec, at: Date.now(), mode: session.mode
       });
       if (st.history.length > 50) st.history.length = 50;
 
       const xp = Math.round(scoringResult.final / 2);
       st.tech.xp += xp;
-      const rank = PLAYER.rankForXp(st.tech.xp);
-      st.tech.level = rank.level;
-      st.tech.rankName = rank.name;
+      st.tech.level = PLAYER.rankForXp(st.tech.xp).level;
+      st.tech.rankName = PLAYER.rankForXp(st.tech.xp).name;
       st.tech.credits += Math.floor(scoringResult.final / 10);
-
+      
       PROFILE.persist();
       return { xpGained: xp, creditsGained: Math.floor(scoringResult.final / 10) };
     }
 
     const result = originalRecord.call(PROFILE, session, scoringResult);
-
-    if (isCustom){
-      try { delete INCIDENTS[session.incidentId]; } catch(e){}
-    }
-
+    if (isCustom) { try { delete INCIDENTS[session.incidentId]; } catch(e){} }
     return result;
   };
-
 })();
 
 
 /* ============================================================
-   7.5. Validación de incidencias custom
+   7.5. Validación
    ============================================================ */
 function validateCustomIncident(inc){
   const errs = [];
-  if (!inc.id || !/^IT-C-[A-Z0-9]{3,12}$/.test(inc.id)) errs.push("ID debe tener formato IT-C-XXX.");
-  if (!inc.title || inc.title.trim().length < 5) errs.push("Título obligatorio (mín. 5 caracteres).");
-  if (!["hardware","windows","software","network","security","peripheral"].includes(inc.category)) errs.push("Categoría inválida.");
-  if (!["easy","medium","hard"].includes(inc.difficulty)) errs.push("Dificultad inválida.");
-  if (!inc.slaMin || inc.slaMin < 1) errs.push("SLA debe ser un número positivo.");
-  if (!inc.description || inc.description.trim().length < 10) errs.push("Descripción obligatoria (mín. 10 caracteres).");
-  if (!Array.isArray(inc.symptoms) || inc.symptoms.length === 0) errs.push("Al menos un síntoma.");
-  if (!Array.isArray(inc.hypotheses) || inc.hypotheses.length < 3) errs.push("Mínimo 3 hipótesis.");
-  if (!inc.hypotheses.some(h => h.correct)) errs.push("Al menos una hipótesis debe marcarse como correcta.");
-  if (!Array.isArray(inc.tests) || inc.tests.length === 0) errs.push("Al menos una prueba.");
-  if (!inc.tests.some(t => t.relevant)) errs.push("Al menos una prueba debe ser relevante.");
-  if (!inc.rootCause || !inc.rootCause.id || !inc.rootCause.text) errs.push("Causa raíz obligatoria.");
-  if (!Array.isArray(inc.repairs) || !inc.repairs.some(r => r.correct)) errs.push("Al menos una reparación correcta.");
-  if (!inc.verification || !Array.isArray(inc.verification.tests) || !inc.verification.tests.some(v => v.correct)) errs.push("Al menos una verificación correcta.");
-  if (!inc.explanation || inc.explanation.trim().length < 20) errs.push("Explicación didáctica obligatoria (mín. 20 caracteres).");
+  if (!inc.id || !/^IT-C-[A-Z0-9]{3,12}$/.test(inc.id)) errs.push("ID formato IT-C-XXX.");
+  if (!inc.title || inc.title.trim().length < 5) errs.push("Título requerido.");
+  if (!inc.description || inc.description.trim().length < 10) errs.push("Descripción requerida.");
+  if (!inc.hypotheses || !inc.hypotheses.some(h => h.correct)) errs.push("Falta hipótesis correcta.");
+  if (!inc.tests || !inc.tests.some(t => t.relevant)) errs.push("Falta prueba relevante.");
+  if (!inc.rootCause || !inc.rootCause.text) errs.push("Falta causa raíz.");
+  if (!inc.repairs || !inc.repairs.some(r => r.correct)) errs.push("Falta reparación correcta.");
+  if (!inc.verification || !inc.verification.tests.some(v => v.correct)) errs.push("Falta verificación correcta.");
+  if (!inc.explanation || inc.explanation.trim().length < 20) errs.push("Falta explicación.");
   return errs;
 }
 
 
 /* ============================================================
-   7.6. EDITOR — lógica de creación/edición
+   7.6. EDITOR
    ============================================================ */
 const EDITOR = (function(){
-
   let draft = null;
   let editMode = false;
 
   function nextId(){
-    const existing = new Set(
-      CUSTOM_INCIDENTS.allIds().concat(INCIDENT_IDS)
-    );
+    const existing = new Set(CUSTOM_INCIDENTS.allIds().concat(INCIDENT_IDS));
     let n = 1;
     while (existing.has("IT-C-" + String(n).padStart(3,"0"))) n++;
     return "IT-C-" + String(n).padStart(3,"0");
@@ -6913,804 +6862,397 @@ const EDITOR = (function(){
 
   function newDraft(){
     return {
-      id: nextId(),
-      category: "hardware",
-      title: "",
-      difficulty: "easy",
-      slaMin: 20,
-      priority: "Media",
-      user: "",
-      department: "",
-      equipment: "",
-      os: "Windows 11",
-      description: "",
-      symptoms: [""],
-      context: {},
-      hypotheses: [
-        { id: "h1", text: "", correct: false },
-        { id: "h2", text: "", correct: false },
-        { id: "h3", text: "", correct: false }
-      ],
-      tests: [],
-      rootCause: { id: "rc1", text: "" },
-      repairs: [
-        { id: "r1", text: "", correct: false, incompatibleWith: [] },
-        { id: "r2", text: "", correct: false, incompatibleWith: [] }
-      ],
-      verification: {
-        correctTestId: "v1",
-        tests: [
-          { id: "v1", text: "", correct: true, outcome: "" },
-          { id: "v2", text: "", correct: false, outcome: "" }
-        ]
-      },
+      id: nextId(), category: "hardware", title: "", difficulty: "easy",
+      slaMin: 20, priority: "Media", user: "", department: "", equipment: "", os: "Windows 11",
+      description: "", symptoms: [""], context: {},
+      hypotheses: [{ id: "h1", text: "", correct: false }, { id: "h2", text: "", correct: false }, { id: "h3", text: "", correct: false }],
+      tests: [], rootCause: { id: "rc1", text: "" },
+      repairs: [{ id: "r1", text: "", correct: false, incompatibleWith: [] }, { id: "r2", text: "", correct: false, incompatibleWith: [] }],
+      verification: { correctTestId: "v1", tests: [{ id: "v1", text: "", correct: true, outcome: "" }, { id: "v2", text: "", correct: false, outcome: "" }] },
       explanation: ""
     };
   }
 
-  function startNew(){
-    draft = newDraft();
-    editMode = false;
-    UI.goto("editor");
-  }
-
-  function startEdit(id){
-    const inc = CUSTOM_INCIDENTS.get(id);
-    if (!inc) return UI.toast("No encontrada", "La incidencia no existe.", "danger");
-    draft = JSON.parse(JSON.stringify(inc));
-    editMode = true;
-    UI.goto("editor");
-  }
-
-  function startDuplicate(id){
-    const inc = INCIDENTS[id] || CUSTOM_INCIDENTS.get(id);
-    if (!inc) return UI.toast("No encontrada", "La incidencia no existe.", "danger");
-    draft = JSON.parse(JSON.stringify(inc));
-    draft.id = nextId();
-    draft.title = draft.title + " (copia)";
-    editMode = false;
-    UI.goto("editor");
-    UI.toast("Duplicada", "Puedes editar la copia antes de guardar.", "ok");
-  }
-
-  function getDraft(){ return draft; }
-  function isEditMode(){ return editMode; }
-
-  function save(){
-    if (!draft) return { ok:false, errors:["No hay borrador"] };
-
-    draft.symptoms = draft.symptoms.filter(s => s && s.trim());
-    Object.keys(draft.context).forEach(k => {
-      if (!k.trim() || !String(draft.context[k] || "").trim()) delete draft.context[k];
-    });
-    draft.hypotheses = draft.hypotheses.filter(h => h.text && h.text.trim());
-    draft.tests = draft.tests.filter(t => t.toolId && t.result && t.interpretation);
-    draft.repairs = draft.repairs.filter(r => r.text && r.text.trim());
-    draft.verification.tests = draft.verification.tests.filter(v => v.text && v.text.trim());
-    draft.rootCause.text = (draft.rootCause.text || "").trim();
-    draft.explanation = (draft.explanation || "").trim();
-
-    const errs = validateCustomIncident(draft);
-    if (errs.length) return { ok:false, errors:errs };
-
-    const list = STORAGE.loadCustomIncidents();
-    const idx = list.findIndex(x => x.id === draft.id);
-    if (idx === -1) list.push(draft);
-    else list[idx] = draft;
-    STORAGE.saveCustomIncidents(list);
-
-
-/* ============================================================
-   7.13. AUTORREPARACIÓN — garantiza que el editor funcione
-   aunque falten los cambios en el bloque 2 o el bloque 6.
-   ============================================================ */
-(function autoFixEditor(){
-
-  /* A) Si no existe la plantilla tpl-editor, la inyectamos */
-  if (!document.getElementById("tpl-editor")){
-    const tpl = document.createElement("template");
-    tpl.id = "tpl-editor";
-    tpl.innerHTML = '<section class="view" data-view="editor"><div id="editor-root"></div></section>';
-    document.body.appendChild(tpl);
-    console.info("[ITSC] Plantilla tpl-editor inyectada automáticamente.");
-  }
-
-  /* B) Si el bloque 6 no conoce la vista, la registramos interceptando
-     la primera llamada a UI.goto("editor") desde el listener del menú.
-     Para ello, añadimos un listener en captura al botón del menú. */
-  const navBtn = document.querySelector('[data-view="editor"]');
-  if (navBtn){
-    /* Reemplazamos el listener original por uno nuevo que hace todo */
-    const newBtn = navBtn.cloneNode(true);
-    navBtn.parentNode.replaceChild(newBtn, navBtn);
-    newBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      irAlEditor();
-    });
-  }
-
-  function irAlEditor(){
-    /* Aseguramos que el contenedor existe y pintamos directamente,
-       sin depender de UI.goto ni de VIEW_META. */
-    const viewRoot = document.getElementById("view-root");
-    if (!viewRoot) return;
-
-    /* ¿Ya estamos en el editor? */
-    if (viewRoot.querySelector("#editor-root")) return;
-
-    viewRoot.innerHTML = "";
-
-    const section = document.createElement("section");
-    section.className = "view";
-    section.setAttribute("data-view", "editor");
-
-    const title = document.createElement("div");
-    title.className = "view-head";
-    title.innerHTML = '<div><h1 class="view-title">Editor de incidencias</h1>'
-      + '<p class="view-sub">Crea incidencias personalizadas para tus alumnos.</p></div>';
-    section.appendChild(title);
-
-    const inner = document.createElement("div");
-    inner.id = "editor-root";
-    section.appendChild(inner);
-
-    viewRoot.appendChild(section);
-
-    /* Topbar */
-    const tTitle = document.getElementById("topbar-title");
-    const tCrumb = document.getElementById("topbar-crumbs");
-    if (tTitle) tTitle.textContent = "Editor de incidencias";
-    if (tCrumb) tCrumb.textContent = "Crea y gestiona incidencias personalizadas";
-
-    /* Nav activo */
-    document.querySelectorAll(".nav-item").forEach(b => {
-      b.classList.toggle("active", b.dataset.view === "editor");
-    });
-
-    /* Cerrar menú móvil */
-    if (window.innerWidth <= 900){
-      const sb = document.getElementById("sidebar");
-      if (sb) sb.classList.remove("open");
-    }
-
-    /* Pintar el editor */
-    try {
-      const draft = EDITOR.getDraft();
-      if (draft) renderEditorForm(inner, draft);
-      else renderEditorList(inner);
-    } catch(err){
-      console.error("[ITSC] Error al renderizar el editor:", err);
-      inner.innerHTML = '<div class="panel" style="border-color:var(--danger)">'
-        + '<h3 class="fw-700 mb-2">Error al abrir el editor</h3>'
-        + '<p class="text-dim text-sm">' + (err && err.message ? err.message : "Error desconocido") + '</p>'
-        + '<p class="text-mute text-sm mt-2">Abre la consola (F12) para más detalles.</p>'
-        + '</div>';
-    }
-  }
-
-  /* C) Exponemos la función para que EDITOR.startNew / startEdit /
-     startDuplicate puedan llamarla sin depender de UI.goto. */
-  window.__openEditor = irAlEditor;
-
-  /* D) Parcheamos EDITOR para que use __openEditor en lugar de UI.goto
-     si UI.goto falla. */
-  const originalStartNew = EDITOR.startNew;
-  const originalStartEdit = EDITOR.startEdit;
-  const originalStartDuplicate = EDITOR.startDuplicate;
-  const originalCancel = EDITOR.cancel;
-
-  function openEditorSafely(){
-    try {
-      UI.goto("editor");
-      /* Verificamos que realmente se abrió */
-      setTimeout(() => {
-        const root = document.getElementById("editor-root");
-        if (!root) irAlEditor(); /* fallback */
-      }, 0);
-    } catch(e){
-      console.warn("[ITSC] UI.goto falló, usando fallback:", e);
-      irAlEditor();
-    }
-  }
-
-  EDITOR.startNew = function(){ const d = originalStartNew(); openEditorSafely(); return d; };
-  EDITOR.startEdit = function(id){ const d = originalStartEdit(id); openEditorSafely(); return d; };
-  EDITOR.startDuplicate = function(id){ const d = originalStartDuplicate(id); openEditorSafely(); return d; };
-  EDITOR.cancel = function(){ originalCancel(); openEditorSafely(); };
-
-  console.info("[ITSC] Autorreparación del editor activa.");
-})();
-
-     
-    CUSTOM_INCIDENTS.reload();
-
-    const wasEdit = editMode;
-    const savedId = draft.id;
-    draft = null;
-    editMode = false;
-    return { ok:true, wasEdit, id: savedId };
-  }
-
-  function remove(id){
-    STORAGE.deleteCustomIncident(id);
-    CUSTOM_INCIDENTS.reload();
-  }
-
-  function cancel(){
-    draft = null;
-    editMode = false;
-    UI.goto("editor");
-  }
-
-  function exportJson(){
-    const list = STORAGE.loadCustomIncidents();
-    const blob = new Blob(
-      [JSON.stringify({ customIncidents: list, exportedAt: new Date().toISOString() }, null, 2)],
-      { type:"application/json" }
-    );
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "itsc-incidencias-custom-" + new Date().toISOString().slice(0,10) + ".json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
-
-  function importJson(file, onDone){
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const data = JSON.parse(String(reader.result));
-        const incoming = Array.isArray(data) ? data : (data.customIncidents || []);
-        if (!Array.isArray(incoming) || !incoming.length){
-          return onDone({ ok:false, error:"Sin incidencias válidas." });
-        }
-        const existing = STORAGE.loadCustomIncidents();
-        const existingIds = new Set(existing.map(x => x.id));
-        let added = 0, skipped = 0;
-        incoming.forEach(inc => {
-          const errs = validateCustomIncident(inc);
-          if (errs.length || existingIds.has(inc.id)){ skipped++; return; }
-          existing.push(inc);
-          existingIds.add(inc.id);
-          added++;
-        });
-        STORAGE.saveCustomIncidents(existing);
-        CUSTOM_INCIDENTS.reload();
-        onDone({ ok:true, added, skipped });
-      } catch(e){
-        onDone({ ok:false, error:e.message });
-      }
-    };
-    reader.onerror = () => onDone({ ok:false, error:"Error de lectura." });
-    reader.readAsText(file);
-  }
-
   return {
-    newDraft, startNew, startEdit, startDuplicate,
-    getDraft, isEditMode, save, remove, cancel,
-    exportJson, importJson, nextId
+    getDraft: () => draft,
+    isEditMode: () => editMode,
+    startNew: () => { draft = newDraft(); editMode = false; UI.goto("editor"); },
+    startEdit: (id) => {
+      const inc = CUSTOM_INCIDENTS.get(id);
+      if (inc) { draft = JSON.parse(JSON.stringify(inc)); editMode = true; UI.goto("editor"); }
+    },
+    startDuplicate: (id) => {
+      const inc = INCIDENTS[id] || CUSTOM_INCIDENTS.get(id);
+      if (inc) { draft = JSON.parse(JSON.stringify(inc)); draft.id = nextId(); draft.title += " (copia)"; editMode = false; UI.goto("editor"); }
+    },
+    cancel: () => { draft = null; editMode = false; UI.goto("editor"); },
+    remove: (id) => { STORAGE.deleteCustomIncident(id); CUSTOM_INCIDENTS.reload(); },
+    save: () => {
+      if (!draft) return { ok:false, errors:["No hay borrador"] };
+      draft.symptoms = draft.symptoms.filter(s => s && s.trim());
+      draft.hypotheses = draft.hypotheses.filter(h => h.text && h.text.trim());
+      draft.tests = draft.tests.filter(t => t.toolId && t.result);
+      draft.repairs = draft.repairs.filter(r => r.text && r.text.trim());
+      const errs = validateCustomIncident(draft);
+      if (errs.length) return { ok:false, errors:errs };
+      
+      const list = STORAGE.loadCustomIncidents();
+      const idx = list.findIndex(x => x.id === draft.id);
+      if (idx === -1) list.push(draft); else list[idx] = draft;
+      STORAGE.saveCustomIncidents(list);
+      CUSTOM_INCIDENTS.reload();
+      
+      const res = { ok:true, wasEdit: editMode, id: draft.id };
+      draft = null; editMode = false;
+      return res;
+    },
+    exportJson: () => {
+      const blob = new Blob([JSON.stringify({ customIncidents: STORAGE.loadCustomIncidents() }, null, 2)], { type:"application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = "itsc-custom.json"; a.click();
+    },
+    importJson: (file, onDone) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          const incoming = Array.isArray(data) ? data : (data.customIncidents || []);
+          const existing = STORAGE.loadCustomIncidents();
+          let added = 0;
+          incoming.forEach(inc => {
+            if (!existing.find(x => x.id === inc.id)) { existing.push(inc); added++; }
+          });
+          STORAGE.saveCustomIncidents(existing); CUSTOM_INCIDENTS.reload();
+          onDone({ ok:true, added });
+        } catch(e){ onDone({ ok:false, error:e.message }); }
+      };
+      reader.readAsText(file);
+    }
   };
 })();
 
 
 /* ============================================================
-   7.7. Helpers visuales del editor
+   7.7. Helpers UI (Corregido el error de appendChild)
    ============================================================ */
-function editorCatLabel(c){
-  return { hardware:"Hardware", windows:"Windows", software:"Software", network:"Redes", security:"Seguridad", peripheral:"Periféricos" }[c] || c;
-}
-function editorCatColor(c){
-  return {
-    hardware:"var(--cat-hardware)", windows:"var(--cat-windows)",
-    software:"var(--cat-software)", network:"var(--cat-network)",
-    security:"var(--cat-security)", peripheral:"var(--cat-peripheral)"
-  }[c] || "var(--accent)";
-}
-function editorDiffLabel(d){
-  return { easy:"Fácil", medium:"Media", hard:"Difícil" }[d] || d;
-}
-function editorEscape(s){
-  return String(s == null ? "" : s)
-    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-}
-function editorEscapeAttr(s){
-  return editorEscape(s).replace(/"/g,"&quot;").replace(/'/g,"&#39;");
-}
-function editorPanelSection(title){
+const esc = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const catColor = c => ({ hardware:"var(--cat-hardware)", windows:"var(--cat-windows)", software:"var(--cat-software)", network:"var(--cat-network)", security:"var(--cat-security)", peripheral:"var(--cat-peripheral)" }[c] || "var(--accent)");
+const catLabel = c => ({ hardware:"Hardware", windows:"Windows", software:"Software", network:"Redes", security:"Seguridad", peripheral:"Periféricos" }[c] || c);
+
+function getPanel(title){
   const panel = document.createElement("div");
   panel.className = "panel";
-  panel.innerHTML = '<div class="panel-head"><span class="panel-title">' + title + '</span></div><div class="body"></div>';
-  return { panel, body: panel.querySelector(".body") };
+  panel.innerHTML = `<div class="panel-head"><span class="panel-title">${title}</span></div><div class="body"></div>`;
+  return { root: panel, body: panel.querySelector(".body") };
 }
-function editorFieldInput(label, name, value, type, placeholder){
-  return '<div class="field"><label>' + label + '</label>'
-    + '<input class="input" type="' + (type||"text") + '" name="' + name + '" value="'
-    + editorEscapeAttr(value) + '" placeholder="' + editorEscapeAttr(placeholder||"") + '"></div>';
+
+function inputField(label, name, val, type="text", ph=""){
+  return `<div class="field"><label>${label}</label><input class="input" type="${type}" name="${name}" value="${esc(val)}" placeholder="${esc(ph)}"></div>`;
 }
-function editorFieldSelect(label, name, value, options, useToolGroups){
-  let opts = "";
-  if (useToolGroups){
+
+function selectField(label, name, val, opts, useTools=false){
+  let html = `<div class="field"><label>${label}</label><select class="select" name="${name}">`;
+  if (useTools) {
     TOOL_GROUPS.forEach(g => {
-      opts += '<optgroup label="' + g.label + '">';
+      html += `<optgroup label="${g.label}">`;
       Object.keys(TOOLS).filter(id => TOOLS[id].group === g.id).forEach(id => {
-        opts += '<option value="' + id + '"' + (value===id?' selected':'') + '>' + TOOLS[id].label + '</option>';
+        html += `<option value="${id}" ${val===id?'selected':''}>${TOOLS[id].label}</option>`;
       });
-      opts += '</optgroup>';
+      html += `</optgroup>`;
     });
   } else {
-    opts = options.map(([v,l]) => '<option value="' + v + '"' + (value===v?' selected':'') + '>' + l + '</option>').join("");
+    opts.forEach(([v,l]) => { html += `<option value="${v}" ${val===v?'selected':''}>${l}</option>`; });
   }
-  return '<div class="field"><label>' + label + '</label><select class="select" name="' + name + '">' + opts + '</select></div>';
+  return html + `</select></div>`;
 }
-function editorBindInputs(root, obj, fields){
-  fields.forEach(name => {
-    const inp = root.querySelector('[name="' + name + '"]');
-    if (!inp) return;
-    const update = (e) => {
-      const v = e.target.type === "number" ? parseInt(e.target.value,10) : e.target.value;
-      obj[name] = v;
-    };
-    inp.addEventListener("input", update);
-    inp.addEventListener("change", update);
+
+function bindInputs(root, obj, fields){
+  fields.forEach(n => {
+    const i = root.querySelector(`[name="${n}"]`);
+    if(i) i.addEventListener("input", e => obj[n] = e.target.type === "number" ? parseInt(e.target.value) : e.target.value);
   });
 }
 
 
 /* ============================================================
-   7.8. Render — LISTADO
+   7.8. Render Lista
    ============================================================ */
 function renderEditorList(root){
   const wrap = document.createElement("section");
   wrap.className = "view";
-
-  const head = document.createElement("div");
-  head.className = "view-head";
-  head.innerHTML = `
-    <div>
-      <h1 class="view-title">Editor de incidencias</h1>
-      <p class="view-sub">Crea incidencias personalizadas para tus alumnos. Se integran con el motor y el toolkit existentes.</p>
-    </div>
-    <div class="row">
-      <button class="btn btn-ghost btn-sm" data-action="editor-import">Importar JSON</button>
-      <button class="btn btn-ghost btn-sm" data-action="editor-export">Exportar JSON</button>
-      <button class="btn btn-primary" data-action="editor-new">Nueva incidencia</button>
+  wrap.innerHTML = `
+    <div class="view-head">
+      <div><h1 class="view-title">Editor de incidencias</h1><p class="view-sub">Crea incidencias personalizadas.</p></div>
+      <div class="row">
+        <button class="btn btn-ghost btn-sm" data-a="imp">Importar JSON</button>
+        <button class="btn btn-ghost btn-sm" data-a="exp">Exportar JSON</button>
+        <button class="btn btn-primary" data-a="new">Nueva incidencia</button>
+      </div>
     </div>`;
-  wrap.appendChild(head);
 
   const list = STORAGE.loadCustomIncidents();
-
-  if (!list.length){
-    const empty = document.createElement("div");
-    empty.className = "panel";
-    empty.innerHTML = `<div class="empty">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19V5a2 2 0 012-2h9l5 5v11a2 2 0 01-2 2H6a2 2 0 01-2-2z"/><path d="M14 3v6h6"/></svg>
-      <h3>Sin incidencias personalizadas</h3>
-      <p>Crea una desde cero o duplica una del banco original para usarla como punto de partida.</p>
-    </div>`;
-    wrap.appendChild(empty);
+  if (!list.length) {
+    wrap.innerHTML += `<div class="panel"><div class="empty"><h3>Sin incidencias</h3><p>Crea una nueva o duplica del banco original.</p></div></div>`;
   } else {
     const grid = document.createElement("div");
     grid.className = "grid grid-3";
     list.forEach(inc => {
       const card = document.createElement("div");
       card.className = "ticket-card";
-      card.style.setProperty("--c", editorCatColor(inc.category));
+      card.style.setProperty("--c", catColor(inc.category));
       card.innerHTML = `
-        <div class="row-between">
-          <span class="ticket-id">#${inc.id}</span>
-          <span class="diff ${inc.difficulty}">${editorDiffLabel(inc.difficulty)}</span>
-        </div>
-        <div class="ticket-title">${editorEscape(inc.title)}</div>
-        <div class="ticket-meta">
-          <span class="chip cat chip-${inc.category}">${editorCatLabel(inc.category)}</span>
-          <span class="chip mute">${inc.slaMin} min SLA</span>
-        </div>
-        <div class="ticket-foot">
-          <span class="ticket-sla">${editorEscape(inc.equipment || "—")}</span>
-          <div class="row">
-            <button class="btn btn-subtle btn-sm" data-edit="${inc.id}">Editar</button>
-            <button class="btn btn-danger btn-sm" data-del="${inc.id}">Borrar</button>
-          </div>
-        </div>`;
-      card.querySelector("[data-edit]").addEventListener("click", (e) => {
-        e.stopPropagation();
-        EDITOR.startEdit(inc.id);
-      });
-      card.querySelector("[data-del]").addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (confirm("¿Borrar la incidencia " + inc.id + "?")){
-          EDITOR.remove(inc.id);
-          renderEditorView();
-          UI.toast("Borrada", "Incidencia eliminada.", "ok");
-        }
-      });
+        <div class="row-between"><span class="ticket-id">#${inc.id}</span><span class="diff ${inc.difficulty}">${inc.difficulty}</span></div>
+        <div class="ticket-title">${esc(inc.title)}</div>
+        <div class="ticket-meta"><span class="chip cat chip-${inc.category}">${catLabel(inc.category)}</span></div>
+        <div class="ticket-foot"><span class="ticket-sla">${inc.slaMin} min</span>
+        <div class="row"><button class="btn btn-subtle btn-sm" data-edit="${inc.id}">Editar</button><button class="btn btn-danger btn-sm" data-del="${inc.id}">Borrar</button></div></div>`;
+      card.querySelector("[data-edit]").onclick = (e) => { e.stopPropagation(); EDITOR.startEdit(inc.id); };
+      card.querySelector("[data-del]").onclick = (e) => { e.stopPropagation(); if(confirm("¿Borrar?")){ EDITOR.remove(inc.id); window.__openEditor(); } };
       grid.appendChild(card);
     });
     wrap.appendChild(grid);
   }
 
-  /* Duplicar del banco original */
-  const dupPanel = document.createElement("div");
-  dupPanel.className = "panel mt-4";
-  dupPanel.innerHTML = `
-    <div class="panel-head"><span class="panel-title">Duplicar una incidencia del banco original</span></div>
-    <p class="text-dim text-sm mb-3">Parte de una incidencia ya existente y modifícala para tu caso concreto.</p>
-    <div class="grid grid-3" data-region="dup-list"></div>`;
-  const dupList = dupPanel.querySelector('[data-region="dup-list"]');
+  const dup = document.createElement("div");
+  dup.className = "panel mt-4";
+  dup.innerHTML = `<div class="panel-head"><span class="panel-title">Duplicar original</span></div><div class="grid grid-3 mt-3" id="dup-list"></div>`;
+  const dl = dup.querySelector("#dup-list");
   INCIDENT_IDS.forEach(id => {
-    const inc = INCIDENTS[id];
-    const btn = document.createElement("button");
-    btn.className = "btn btn-ghost btn-sm";
-    btn.style.cssText = "justify-content:flex-start;text-align:left";
-    btn.innerHTML = '<span class="text-mono">#' + inc.id + '</span> <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + editorEscape(inc.title) + '</span>';
-    btn.addEventListener("click", () => EDITOR.startDuplicate(id));
-    dupList.appendChild(btn);
+    const b = document.createElement("button");
+    b.className = "btn btn-ghost btn-sm"; b.style.textAlign = "left";
+    b.innerHTML = `<span class="text-mono">#${id}</span> <span class="text-dim" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(INCIDENTS[id].title)}</span>`;
+    b.onclick = () => EDITOR.startDuplicate(id);
+    dl.appendChild(b);
   });
-  wrap.appendChild(dupPanel);
-
+  wrap.appendChild(dup);
   root.appendChild(wrap);
 
-  /* Acciones */
-  wrap.querySelector('[data-action="editor-new"]').addEventListener("click", () => EDITOR.startNew());
-  wrap.querySelector('[data-action="editor-export"]').addEventListener("click", () => EDITOR.exportJson());
-  wrap.querySelector('[data-action="editor-import"]').addEventListener("click", () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,application/json";
-    input.addEventListener("change", () => {
-      if (!input.files[0]) return;
-      EDITOR.importJson(input.files[0], (res) => {
-        if (res.ok){
-          UI.toast("Importado", res.added + " añadidas, " + res.skipped + " omitidas.", "ok");
-          renderEditorView();
-        } else {
-          UI.toast("Importación fallida", res.error, "danger");
-        }
-      });
-    });
-    input.click();
-  });
+  wrap.querySelector('[data-a="new"]').onclick = () => EDITOR.startNew();
+  wrap.querySelector('[data-a="exp"]').onclick = () => EDITOR.exportJson();
+  wrap.querySelector('[data-a="imp"]').onclick = () => {
+    const i = document.createElement("input"); i.type="file"; i.accept=".json";
+    i.onchange = () => { if(i.files[0]) EDITOR.importJson(i.files[0], r => { if(r.ok){ window.__openEditor(); } }); };
+    i.click();
+  };
 }
 
 
 /* ============================================================
-   7.9. Render — FORMULARIO
+   7.9. Render Formulario (CORREGIDO)
    ============================================================ */
-function renderEditorForm(root, draft){
+function renderEditorForm(root, d){
   const wrap = document.createElement("section");
   wrap.className = "view";
-
-  const head = document.createElement("div");
-  head.className = "view-head";
-  head.innerHTML = `
-    <div>
-      <h1 class="view-title">${EDITOR.isEditMode() ? "Editar" : "Nueva"} incidencia <span class="text-mono text-lg">#${draft.id}</span></h1>
-      <p class="view-sub">Completa todas las secciones. Los campos con * son obligatorios.</p>
-    </div>
-    <div class="row">
-      <button class="btn btn-ghost" data-action="cancel">Cancelar</button>
-      <button class="btn btn-primary" data-action="save">Guardar incidencia</button>
+  wrap.innerHTML = `
+    <div class="view-head">
+      <div><h1 class="view-title">${EDITOR.isEditMode()?'Editar':'Nueva'} incidencia <span class="text-mono">#${d.id}</span></h1></div>
+      <div class="row">
+        <button class="btn btn-ghost" data-a="cancel">Cancelar</button>
+        <button class="btn btn-primary" data-a="save">Guardar</button>
+      </div>
     </div>`;
-  wrap.appendChild(head);
-
+  
   const form = document.createElement("div");
-  form.className = "col";
-  form.style.gap = "16px";
+  form.className = "col"; form.style.gap = "16px";
 
-  form.appendChild(editorSectionTicket(draft));
-  form.appendChild(editorSectionSymptoms(draft));
-  form.appendChild(editorSectionHypotheses(draft));
-  form.appendChild(editorSectionTests(draft));
-  form.appendChild(editorSectionFix(draft));
-  form.appendChild(editorSectionVerification(draft));
-  form.appendChild(editorSectionExplanation(draft));
+  // 1. Ticket
+  const s1 = getPanel("Datos del ticket");
+  s1.body.innerHTML = `
+    <div class="grid grid-2">
+      ${inputField("ID", "id", d.id)} ${inputField("Título *", "title", d.title)}
+      ${selectField("Categoría", "category", d.category, [["hardware","Hardware"],["windows","Windows"],["software","Software"],["network","Redes"],["security","Seguridad"],["peripheral","Periféricos"]])}
+      ${selectField("Dificultad", "difficulty", d.difficulty, [["easy","Fácil"],["medium","Media"],["hard","Difícil"]])}
+      ${inputField("SLA (min)", "slaMin", d.slaMin, "number")} ${inputField("Prioridad", "priority", d.priority)}
+      ${inputField("Usuario", "user", d.user)} ${inputField("Departamento", "department", d.department)}
+      ${inputField("Equipo", "equipment", d.equipment)} ${inputField("SO", "os", d.os)}
+    </div>
+    <div class="field mt-3"><label>Descripción *</label><textarea class="textarea" name="description" rows="3">${esc(d.description)}</textarea></div>`;
+  bindInputs(s1.body, d, ["id","title","category","difficulty","slaMin","priority","user","department","equipment","os","description"]);
+  form.appendChild(s1.root);
+
+  // 2. Síntomas
+  const s2 = getPanel("Síntomas");
+  s2.body.innerHTML = `<div class="col" id="sym-list"></div><button type="button" class="btn btn-subtle btn-sm mt-2" id="add-sym">+ Añadir síntoma</button>`;
+  const renderSyms = () => {
+    const box = s2.body.querySelector("#sym-list"); box.innerHTML = "";
+    d.symptoms.forEach((sym, i) => {
+      const r = document.createElement("div"); r.className = "row";
+      r.innerHTML = `<input class="input grow" value="${esc(sym)}"><button type="button" class="btn btn-danger btn-sm">×</button>`;
+      r.querySelector("input").oninput = e => d.symptoms[i] = e.target.value;
+      r.querySelector("button").onclick = () => { d.symptoms.splice(i,1); renderSyms(); };
+      box.appendChild(r);
+    });
+  };
+  s2.body.querySelector("#add-sym").onclick = () => { d.symptoms.push(""); renderSyms(); };
+  renderSyms(); form.appendChild(s2.root);
+
+  // 3. Hipótesis
+  const s3 = getPanel("Hipótesis (mín. 3, marca la correcta)");
+  s3.body.innerHTML = `<div class="col" id="hyp-list"></div><button type="button" class="btn btn-subtle btn-sm mt-2" id="add-hyp">+ Añadir</button>`;
+  const renderHyps = () => {
+    const box = s3.body.querySelector("#hyp-list"); box.innerHTML = "";
+    d.hypotheses.forEach((h, i) => {
+      const r = document.createElement("div"); r.className = "row";
+      r.innerHTML = `<span class="text-mono">${h.id}</span><input class="input grow" value="${esc(h.text)}"><label class="switch"><input type="checkbox" ${h.correct?'checked':''}><span class="switch-track"></span></label><button type="button" class="btn btn-danger btn-sm">×</button>`;
+      r.querySelector("input[type=text]").oninput = e => h.text = e.target.value;
+      r.querySelector("input[type=checkbox]").onchange = e => h.correct = e.target.checked;
+      r.querySelector("button").onclick = () => { d.hypotheses.splice(i,1); renderHyps(); };
+      box.appendChild(r);
+    });
+  };
+  s3.body.querySelector("#add-hyp").onclick = () => { d.hypotheses.push({id:"h"+(d.hypotheses.length+1),text:"",correct:false}); renderHyps(); };
+  renderHyps(); form.appendChild(s3.root);
+
+  // 4. Pruebas
+  const s4 = getPanel("Pruebas (Herramientas)");
+  s4.body.innerHTML = `<div class="col" id="test-list"></div><button type="button" class="btn btn-subtle btn-sm mt-2" id="add-test">+ Añadir prueba</button>`;
+  const renderTests = () => {
+    const box = s4.body.querySelector("#test-list"); box.innerHTML = "";
+    d.tests.forEach((t, i) => {
+      const b = document.createElement("div"); b.className = "panel"; b.style.background = "var(--bg-input)";
+      b.innerHTML = `
+        <div class="row-between mb-2"><strong>Prueba ${i+1}</strong><button type="button" class="btn btn-danger btn-sm" id="del-${i}">×</button></div>
+        <div class="grid grid-2">
+          ${selectField("Herramienta", "tool-"+i, t.toolId, [], true)}
+          ${selectField("Estado", "stat-"+i, t.status, [["pos","Positivo"],["neg","Negativo"],["neu","Neutro"]])}
+          ${inputField("Coste (s)", "time-"+i, t.timeCost, "number")}
+          <div class="field"><label>Relevancia</label><label class="row"><input type="checkbox" id="rel-${i}" ${t.relevant?'checked':''}> Relevante</label></div>
+        </div>
+        <div class="field mt-2"><label>Resultado</label><textarea class="textarea" id="res-${i}">${esc(t.result)}</textarea></div>
+        <div class="field mt-2"><label>Interpretación</label><textarea class="textarea" id="int-${i}">${esc(t.interpretation)}</textarea></div>`;
+      b.querySelector(`[name="tool-${i}"]`).onchange = e => t.toolId = e.target.value;
+      b.querySelector(`[name="stat-${i}"]`).onchange = e => t.status = e.target.value;
+      b.querySelector(`[name="time-${i}"]`).oninput = e => t.timeCost = parseInt(e.target.value)||0;
+      b.querySelector(`#rel-${i}`).onchange = e => t.relevant = e.target.checked;
+      b.querySelector(`#res-${i}`).oninput = e => t.result = e.target.value;
+      b.querySelector(`#int-${i}`).oninput = e => t.interpretation = e.target.value;
+      b.querySelector(`#del-${i}`).onclick = () => { d.tests.splice(i,1); renderTests(); };
+      box.appendChild(b);
+    });
+  };
+  s4.body.querySelector("#add-test").onclick = () => { d.tests.push({toolId:"",result:"",interpretation:"",status:"neu",relevant:false,timeCost:20}); renderTests(); };
+  renderTests(); form.appendChild(s4.root);
+
+  // 5. Fix
+  const s5 = getPanel("Causa raíz y reparaciones");
+  s5.body.innerHTML = `
+    <div class="field"><label>Causa raíz *</label><input class="input" id="rc" value="${esc(d.rootCause.text)}"></div>
+    <div class="row-between mt-3 mb-2"><label>Reparaciones</label><button type="button" class="btn btn-subtle btn-sm" id="add-rep">+ Añadir</button></div>
+    <div class="col" id="rep-list"></div>`;
+  s5.body.querySelector("#rc").oninput = e => d.rootCause.text = e.target.value;
+  const renderReps = () => {
+    const box = s5.body.querySelector("#rep-list"); box.innerHTML = "";
+    d.repairs.forEach((r, i) => {
+      const row = document.createElement("div"); row.className = "row";
+      row.innerHTML = `<input class="input grow" value="${esc(r.text)}"><label class="switch"><input type="checkbox" ${r.correct?'checked':''}><span class="switch-track"></span></label><button type="button" class="btn btn-danger btn-sm">×</button>`;
+      row.querySelector("input[type=text]").oninput = e => r.text = e.target.value;
+      row.querySelector("input[type=checkbox]").onchange = e => r.correct = e.target.checked;
+      row.querySelector("button").onclick = () => { d.repairs.splice(i,1); renderReps(); };
+      box.appendChild(row);
+    });
+  };
+  s5.body.querySelector("#add-rep").onclick = () => { d.repairs.push({id:"r"+(d.repairs.length+1),text:"",correct:false,incompatibleWith:[]}); renderReps(); };
+  renderReps(); form.appendChild(s5.root);
+
+  // 6. Verificación
+  const s6 = getPanel("Verificación");
+  s6.body.innerHTML = `<div class="col" id="ver-list"></div><button type="button" class="btn btn-subtle btn-sm mt-2" id="add-ver">+ Añadir</button>`;
+  const renderVers = () => {
+    const box = s6.body.querySelector("#ver-list"); box.innerHTML = "";
+    d.verification.tests.forEach((v, i) => {
+      const row = document.createElement("div"); row.className = "row";
+      row.innerHTML = `<input class="input grow" value="${esc(v.text)}"><label class="switch"><input type="checkbox" ${v.correct?'checked':''}><span class="switch-track"></span></label><button type="button" class="btn btn-danger btn-sm">×</button>`;
+      row.querySelector("input[type=text]").oninput = e => v.text = e.target.value;
+      row.querySelector("input[type=checkbox]").onchange = e => {
+        if(e.target.checked) d.verification.tests.forEach(x => x.correct = false);
+        v.correct = e.target.checked; renderVers();
+      };
+      row.querySelector("button").onclick = () => { d.verification.tests.splice(i,1); renderVers(); };
+      box.appendChild(row);
+    });
+  };
+  s6.body.querySelector("#add-ver").onclick = () => { d.verification.tests.push({id:"v"+(d.verification.tests.length+1),text:"",correct:false,outcome:""}); renderVers(); };
+  renderVers(); form.appendChild(s6.root);
+
+  // 7. Explicación
+  const s7 = getPanel("Explicación didáctica");
+  s7.body.innerHTML = `<textarea class="textarea" id="exp" rows="4">${esc(d.explanation)}</textarea>`;
+  s7.body.querySelector("#exp").oninput = e => d.explanation = e.target.value;
+  form.appendChild(s7.root);
 
   wrap.appendChild(form);
   root.appendChild(wrap);
 
-  wrap.querySelector('[data-action="cancel"]').addEventListener("click", () => {
-    if (confirm("¿Descartar los cambios?")) EDITOR.cancel();
-  });
-  wrap.querySelector('[data-action="save"]').addEventListener("click", () => {
+  wrap.querySelector('[data-a="cancel"]').onclick = () => { if(confirm("¿Descartar?")) EDITOR.cancel(); };
+  wrap.querySelector('[data-a="save"]').onclick = () => {
     const res = EDITOR.save();
-    if (!res.ok){
-      UI.toast("No se puede guardar", res.errors.join(" · "), "danger");
-      return;
-    }
-    UI.toast("Guardada", "Incidencia " + res.id + (res.wasEdit ? " actualizada." : " creada."), "ok");
-    renderEditorView();
-  });
-}
-
-function editorSectionTicket(d){
-  const s = editorPanelSection("Datos del ticket");
-  s.body.innerHTML = `
-    <div class="grid grid-2">
-      ${editorFieldInput("ID", "id", d.id, "text", "IT-C-XXX")}
-      ${editorFieldInput("Título *", "title", d.title, "text", "Ej. El ordenador no arranca")}
-      ${editorFieldSelect("Categoría", "category", d.category, [
-        ["hardware","Hardware"],["windows","Windows"],["software","Software"],
-        ["network","Redes"],["security","Seguridad"],["peripheral","Periféricos"]
-      ])}
-      ${editorFieldSelect("Dificultad", "difficulty", d.difficulty, [["easy","Fácil"],["medium","Media"],["hard","Difícil"]])}
-      ${editorFieldInput("SLA (min)", "slaMin", d.slaMin, "number")}
-      ${editorFieldSelect("Prioridad", "priority", d.priority, [["Baja","Baja"],["Media","Media"],["Alta","Alta"],["Crítica","Crítica"]])}
-      ${editorFieldInput("Usuario", "user", d.user, "text", "Nombre del usuario afectado")}
-      ${editorFieldInput("Departamento", "department", d.department, "text")}
-      ${editorFieldInput("Equipo", "equipment", d.equipment, "text", "Ej. PC-ADMIN-04")}
-      ${editorFieldInput("Sistema operativo", "os", d.os, "text", "Ej. Windows 11")}
-    </div>
-    <div class="field mt-3">
-      <label>Descripción del usuario *</label>
-      <textarea class="textarea" data-bind="description" rows="3" placeholder="Cita textual del usuario describiendo el problema">${editorEscape(d.description)}</textarea>
-    </div>
-    <div class="field mt-3">
-      <label>Contexto adicional (clave / valor)</label>
-      <div data-region="context-pairs" class="col"></div>
-      <button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-context">+ Añadir par</button>
-    </div>`;
-  editorBindInputs(s.body, d, ["id","title","category","difficulty","slaMin","priority","user","department","equipment","os"]);
-  s.body.querySelector('[data-bind="description"]').addEventListener("input", (e) => d.description = e.target.value);
-  editorRenderContextPairs(s.body, d);
-  s.body.querySelector('[data-action="add-context"]').addEventListener("click", () => {
-    const k = prompt("Clave del contexto (ej. Antigüedad):");
-    if (!k) return;
-    const v = prompt("Valor:");
-    if (v == null) return;
-    d.context[k] = v;
-    editorRenderContextPairs(s.body, d);
-  });
-  return s.panel;
-}
-
-function editorRenderContextPairs(container, d){
-  const region = container.querySelector('[data-region="context-pairs"]');
-  if (!region) return;
-  region.innerHTML = "";
-  Object.keys(d.context).forEach(k => {
-    const row = document.createElement("div");
-    row.className = "row-between";
-    row.style.cssText = "padding:6px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px";
-    row.innerHTML = '<span class="text-sm"><strong>' + editorEscape(k) + ':</strong> ' + editorEscape(d.context[k]) + '</span>';
-    const del = document.createElement("button");
-    del.className = "btn btn-danger btn-sm";
-    del.textContent = "×";
-    del.addEventListener("click", () => { delete d.context[k]; editorRenderContextPairs(container, d); });
-    row.appendChild(del);
-    region.appendChild(row);
-  });
-}
-
-function editorSectionSymptoms(d){
-  const s = editorPanelSection("Síntomas observados");
-  s.body.innerHTML = '<div data-region="symptoms" class="col"></div>'
-    + '<button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-symptom">+ Añadir síntoma</button>';
-  function render(){
-    const region = s.body.querySelector('[data-region="symptoms"]');
-    region.innerHTML = "";
-    d.symptoms.forEach((sym, i) => {
-      const row = document.createElement("div");
-      row.className = "row";
-      row.innerHTML = '<input class="input grow" value="' + editorEscapeAttr(sym) + '" placeholder="Síntoma ' + (i+1) + '">'
-        + '<button type="button" class="btn btn-danger btn-sm">×</button>';
-      row.querySelector("input").addEventListener("input", (e) => d.symptoms[i] = e.target.value);
-      row.querySelector("button").addEventListener("click", () => { d.symptoms.splice(i,1); render(); });
-      region.appendChild(row);
-    });
-  }
-  s.body.querySelector('[data-action="add-symptom"]').addEventListener("click", () => { d.symptoms.push(""); render(); });
-  render();
-  return s.panel;
-}
-
-function editorSectionHypotheses(d){
-  const s = editorPanelSection("Hipótesis (mín. 3, al menos una correcta)");
-  s.body.innerHTML = '<div data-region="hyp" class="col"></div>'
-    + '<button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-hyp">+ Añadir hipótesis</button>';
-  function render(){
-    const region = s.body.querySelector('[data-region="hyp"]');
-    region.innerHTML = "";
-    d.hypotheses.forEach((h, i) => {
-      const row = document.createElement("div");
-      row.className = "row";
-      row.style.cssText = "padding:8px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px";
-      row.innerHTML = '<span class="text-mono text-sm">' + h.id + '</span>'
-        + '<input class="input grow" value="' + editorEscapeAttr(h.text) + '" placeholder="Hipótesis ' + (i+1) + '">'
-        + '<label class="switch" title="Marcar como correcta"><input type="checkbox" ' + (h.correct?"checked":"") + '><span class="switch-track"></span></label>'
-        + '<button type="button" class="btn btn-danger btn-sm">×</button>';
-      row.querySelector("input[type=text]").addEventListener("input", (e) => h.text = e.target.value);
-      row.querySelector("input[type=checkbox]").addEventListener("change", (e) => h.correct = e.target.checked);
-      row.querySelector("button").addEventListener("click", () => { d.hypotheses.splice(i,1); render(); });
-      region.appendChild(row);
-    });
-  }
-  s.body.querySelector('[data-action="add-hyp"]').addEventListener("click", () => {
-    const id = "h" + (d.hypotheses.length + 1);
-    d.hypotheses.push({ id, text:"", correct:false });
-    render();
-  });
-  render();
-  return s.panel;
-}
-
-function editorSectionTests(d){
-  const s = editorPanelSection("Pruebas (usa herramientas del catálogo)");
-  s.body.innerHTML = '<p class="text-dim text-sm mb-3">Cada prueba asocia una herramienta del toolkit a un resultado. Marca al menos una como relevante.</p>'
-    + '<div data-region="tests" class="col"></div>'
-    + '<button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-test">+ Añadir prueba</button>';
-  function render(){
-    const region = s.body.querySelector('[data-region="tests"]');
-    region.innerHTML = "";
-    d.tests.forEach((t, i) => {
-      const box = document.createElement("div");
-      box.style.cssText = "padding:10px;border:1px solid var(--border);border-radius:6px;margin-bottom:8px";
-      box.innerHTML = `
-        <div class="row-between mb-2">
-          <strong class="text-sm">Prueba ${i+1}</strong>
-          <button type="button" class="btn btn-danger btn-sm">Eliminar</button>
-        </div>
-        <div class="grid grid-2">
-          ${editorFieldSelect("Herramienta", "toolId-"+i, t.toolId || "", [], true)}
-          ${editorFieldSelect("Estado", "status-"+i, t.status || "neu", [["pos","Positivo (confirma)"],["neg","Negativo (descarta)"],["neu","Neutro"]])}
-          ${editorFieldInput("Coste temporal (s)", "timeCost-"+i, t.timeCost || 20, "number")}
-          <div class="field">
-            <label>Relevancia</label>
-            <label class="row" style="gap:6px"><input type="checkbox" data-rel-${i} ${t.relevant?"checked":""}> Relevante</label>
-          </div>
-        </div>
-        <div class="field mt-2">
-          <label>Resultado técnico</label>
-          <textarea class="textarea" rows="2" data-result-${i}>${editorEscape(t.result || "")}</textarea>
-        </div>
-        <div class="field mt-2">
-          <label>Interpretación</label>
-          <textarea class="textarea" rows="2" data-interp-${i}>${editorEscape(t.interpretation || "")}</textarea>
-        </div>`;
-      box.querySelector("button").addEventListener("click", () => { d.tests.splice(i,1); render(); });
-      box.querySelector('[name="toolId-'+i+'"]').addEventListener("change", e => t.toolId = e.target.value);
-      box.querySelector('[name="status-'+i+'"]').addEventListener("change", e => t.status = e.target.value);
-      box.querySelector('[name="timeCost-'+i+'"]').addEventListener("input", e => t.timeCost = parseInt(e.target.value,10) || 0);
-      box.querySelector('[data-rel-'+i+']').addEventListener("change", e => t.relevant = e.target.checked);
-      box.querySelector('[data-result-'+i+']').addEventListener("input", e => t.result = e.target.value);
-      box.querySelector('[data-interp-'+i+']').addEventListener("input", e => t.interpretation = e.target.value);
-      region.appendChild(box);
-    });
-  }
-  s.body.querySelector('[data-action="add-test"]').addEventListener("click", () => {
-    d.tests.push({ toolId:"", result:"", interpretation:"", status:"neu", relevant:false, timeCost:20, supports:[], refutes:[] });
-    render();
-  });
-  render();
-  return s.panel;
-}
-
-function editorSectionFix(d){
-  const s = editorPanelSection("Causa raíz y reparaciones");
-  s.body.innerHTML = `
-    <div class="field">
-      <label>Causa raíz *</label>
-      <input class="input" data-bind="rc-text" value="${editorEscapeAttr(d.rootCause.text)}" placeholder="Descripción de la causa raíz">
-    </div>
-    <div class="row-between mt-3 mb-2">
-      <label class="fw-600 text-sm">Reparaciones posibles (marca la correcta)</label>
-      <button type="button" class="btn btn-subtle btn-sm" data-action="add-repair">+ Añadir</button>
-    </div>
-    <div data-region="repairs" class="col"></div>`;
-  s.body.querySelector('[data-bind="rc-text"]').addEventListener("input", e => d.rootCause.text = e.target.value);
-  function render(){
-    const region = s.body.querySelector('[data-region="repairs"]');
-    region.innerHTML = "";
-    d.repairs.forEach((r, i) => {
-      const row = document.createElement("div");
-      row.className = "row";
-      row.style.cssText = "padding:8px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px";
-      row.innerHTML = '<span class="text-mono text-sm">' + r.id + '</span>'
-        + '<input class="input grow" value="' + editorEscapeAttr(r.text) + '" placeholder="Reparación ' + (i+1) + '">'
-        + '<label class="switch" title="Correcta"><input type="checkbox" ' + (r.correct?"checked":"") + '><span class="switch-track"></span></label>'
-        + '<button type="button" class="btn btn-danger btn-sm">×</button>';
-      row.querySelector("input[type=text]").addEventListener("input", e => r.text = e.target.value);
-      row.querySelector("input[type=checkbox]").addEventListener("change", e => r.correct = e.target.checked);
-      row.querySelector("button").addEventListener("click", () => { d.repairs.splice(i,1); render(); });
-      region.appendChild(row);
-    });
-  }
-  s.body.querySelector('[data-action="add-repair"]').addEventListener("click", () => {
-    d.repairs.push({ id:"r" + (d.repairs.length+1), text:"", correct:false, incompatibleWith:[] });
-    render();
-  });
-  render();
-  return s.panel;
-}
-
-function editorSectionVerification(d){
-  const s = editorPanelSection("Verificación (marca la correcta)");
-  s.body.innerHTML = '<div data-region="verify" class="col"></div>'
-    + '<button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-verify">+ Añadir verificación</button>';
-  function render(){
-    const region = s.body.querySelector('[data-region="verify"]');
-    region.innerHTML = "";
-    d.verification.tests.forEach((v, i) => {
-      const box = document.createElement("div");
-      box.style.cssText = "padding:8px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px";
-      box.innerHTML = `
-        <div class="row">
-          <input class="input grow" value="${editorEscapeAttr(v.text)}" placeholder="Prueba de verificación ${i+1}">
-          <label class="switch" title="Correcta"><input type="checkbox" ${v.correct?"checked":""}><span class="switch-track"></span></label>
-          <button type="button" class="btn btn-danger btn-sm">×</button>
-        </div>
-        <textarea class="textarea mt-2" rows="2" placeholder="Resultado esperado">${editorEscape(v.outcome || "")}</textarea>`;
-      box.querySelector("input[type=text]").addEventListener("input", e => v.text = e.target.value);
-      box.querySelector("input[type=checkbox]").addEventListener("change", e => {
-        if (e.target.checked) d.verification.tests.forEach(x => x.correct = false);
-        v.correct = e.target.checked;
-        render();
-      });
-      box.querySelector("textarea").addEventListener("input", e => v.outcome = e.target.value);
-      box.querySelector("button").addEventListener("click", () => { d.verification.tests.splice(i,1); render(); });
-      region.appendChild(box);
-    });
-  }
-  s.body.querySelector('[data-action="add-verify"]').addEventListener("click", () => {
-    d.verification.tests.push({ id:"v" + (d.verification.tests.length+1), text:"", correct:false, outcome:"" });
-    render();
-  });
-  render();
-  return s.panel;
-}
-
-function editorSectionExplanation(d){
-  const s = editorPanelSection("Explicación didáctica");
-  s.body.innerHTML = '<textarea class="textarea" rows="4" data-bind="explanation" placeholder="Explica por qué la solución es correcta y qué debe aprender el alumno">' + editorEscape(d.explanation || "") + '</textarea>';
-  s.body.querySelector('[data-bind="explanation"]').addEventListener("input", e => d.explanation = e.target.value);
-  return s.panel;
+    if(!res.ok) UI.toast("No se puede guardar", res.errors.join(" · "), "danger");
+    else { UI.toast("Guardada", "", "ok"); window.__openEditor(); }
+  };
 }
 
 
 /* ============================================================
-   7.10. Render principal — punto de entrada desde el bloque 6
+   7.10. Bootstrap y Autorreparación del Editor
    ============================================================ */
 function renderEditorView(){
   const root = document.getElementById("editor-root");
   if (!root) return;
   root.innerHTML = "";
   const draft = EDITOR.getDraft();
-  if (draft){
-    renderEditorForm(root, draft);
-  } else {
-    renderEditorList(root);
+  try {
+    if (draft) renderEditorForm(root, draft);
+    else renderEditorList(root);
+  } catch(err) {
+    console.error(err);
+    root.innerHTML = `<div class="panel" style="border-color:var(--danger)"><h3 class="fw-700">Error</h3><p class="text-dim">${err.message}</p></div>`;
   }
 }
 window.__renderEditor = renderEditorView;
 
+(function autoFixEditor(){
+  /* 1. Inyectar plantilla si falta */
+  if (!document.getElementById("tpl-editor")) {
+    const tpl = document.createElement("template");
+    tpl.id = "tpl-editor";
+    tpl.innerHTML = '<section class="view" data-view="editor"><div id="editor-root"></div></section>';
+    document.body.appendChild(tpl);
+  }
 
-/* ============================================================
-   7.11. Enlace en el menú lateral
-   ============================================================ */
-(function addNavItem(){
-  const nav = document.getElementById("nav");
-  if (!nav) return;
-  if (nav.querySelector('[data-view="editor"]')) return;
-  const groups = nav.querySelectorAll(".nav-group");
-  const systemGroup = groups[groups.length - 1];
-  const settingsBtn = systemGroup.querySelector('[data-view="settings"]');
-  if (!settingsBtn) return;
+  /* 2. Interceptar botón del menú para que funcione siempre */
+  const navBtn = document.querySelector('[data-view="editor"]');
+  if (navBtn) {
+    const newBtn = navBtn.cloneNode(true);
+    navBtn.parentNode.replaceChild(newBtn, navBtn);
+    newBtn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); window.__openEditor(); };
+  }
 
-  const btn = document.createElement("button");
-  btn.className = "nav-item";
-  btn.dataset.view = "editor";
-  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M12 5v14M5 12h14"/></svg><span>Editor de incidencias</span>';
-  btn.addEventListener("click", () => UI.goto("editor"));
-  systemGroup.insertBefore(btn, settingsBtn);
-})();
+  /* 3. Función maestra que pinta el editor sin depender de UI.goto */
+  window.__openEditor = function() {
+    const viewRoot = document.getElementById("view-root");
+    if (!viewRoot) return;
+    viewRoot.innerHTML = "";
+    const section = document.createElement("section");
+    section.className = "view";
+    section.innerHTML = `<div class="view-head"><div><h1 class="view-title">Editor de incidencias</h1><p class="view-sub">Crea y gestiona incidencias personalizadas.</p></div></div><div id="editor-root"></div>`;
+    viewRoot.appendChild(section);
 
+    const t1 = document.getElementById("topbar-title");
+    const t2 = document.getElementById("topbar-crumbs");
+    if(t1) t1.textContent = "Editor de incidencias";
+    if(t2) t2.textContent = "Crea y gestiona incidencias personalizadas";
+    document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === "editor"));
+    
+    renderEditorView();
+  };
 
-/* ============================================================
-   7.12. Refrescar caché al cargar
-   ============================================================ */
-CUSTOM_INCIDENTS.reload();
-console.info("[ITSC] Editor de incidencias cargado. Incidencias custom:", CUSTOM_INCIDENTS.allIds().length);
-     
+  /* 4. Parchear llamadas de EDITOR para que usen __openEditor */
+  const sn = EDITOR.startNew, se = EDITOR.startEdit, sd = EDITOR.startDuplicate, sc = EDITOR.cancel;
+  EDITOR.startNew = () => { sn(); window.__openEditor(); };
+  EDITOR.startEdit = (id) => { se(id); window.__openEditor(); };
+  EDITOR.startDuplicate = (id) => { sd(id); window.__openEditor(); };
+  EDITOR.cancel = () => { sc(); window.__openEditor(); };
+})();     
 </script>
 </body>
 </html>
