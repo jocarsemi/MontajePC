@@ -7192,8 +7192,9 @@ function renderEditorForm(root, d){
 }
 
 
+
 /* ============================================================
-   7.10. Bootstrap y Autorreparación del Editor
+   7.10. Bootstrap, menú y Autorreparación (v4 definitiva)
    ============================================================ */
 function renderEditorView(){
   const root = document.getElementById("editor-root");
@@ -7211,7 +7212,8 @@ function renderEditorView(){
 window.__renderEditor = renderEditorView;
 
 (function autoFixEditor(){
-  /* 1. Inyectar plantilla si falta */
+  
+  // 1. Inyectar plantilla si el bloque 6 no la tiene
   if (!document.getElementById("tpl-editor")) {
     const tpl = document.createElement("template");
     tpl.id = "tpl-editor";
@@ -7219,40 +7221,86 @@ window.__renderEditor = renderEditorView;
     document.body.appendChild(tpl);
   }
 
-  /* 2. Interceptar botón del menú para que funcione siempre */
-  const navBtn = document.querySelector('[data-view="editor"]');
-  if (navBtn) {
-    const newBtn = navBtn.cloneNode(true);
-    navBtn.parentNode.replaceChild(newBtn, navBtn);
-    newBtn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); window.__openEditor(); };
-  }
-
-  /* 3. Función maestra que pinta el editor sin depender de UI.goto */
+  // 2. Función maestra que pinta la vista sin depender de UI.goto
   window.__openEditor = function() {
     const viewRoot = document.getElementById("view-root");
     if (!viewRoot) return;
     viewRoot.innerHTML = "";
+    
     const section = document.createElement("section");
     section.className = "view";
-    section.innerHTML = `<div class="view-head"><div><h1 class="view-title">Editor de incidencias</h1><p class="view-sub">Crea y gestiona incidencias personalizadas.</p></div></div><div id="editor-root"></div>`;
+    section.innerHTML = `
+      <div class="view-head">
+        <div>
+          <h1 class="view-title">Editor de incidencias</h1>
+          <p class="view-sub">Crea y gestiona incidencias personalizadas.</p>
+        </div>
+      </div>
+      <div id="editor-root"></div>`;
     viewRoot.appendChild(section);
 
+    // Actualizar topbar
     const t1 = document.getElementById("topbar-title");
     const t2 = document.getElementById("topbar-crumbs");
     if(t1) t1.textContent = "Editor de incidencias";
     if(t2) t2.textContent = "Crea y gestiona incidencias personalizadas";
+    
+    // Marcar botón como activo
     document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === "editor"));
+    
+    // Cerrar menú en móvil
+    if (window.innerWidth <= 900) {
+      const sb = document.getElementById("sidebar");
+      if(sb) sb.classList.remove("open");
+    }
     
     renderEditorView();
   };
 
-  /* 4. Parchear llamadas de EDITOR para que usen __openEditor */
+  // 3. Forzar la inyección del botón en el menú lateral
+  function injectMenuButton() {
+    const nav = document.getElementById("nav");
+    if (!nav || nav.querySelector('[data-view="editor"]')) return;
+
+    const btn = document.createElement("button");
+    btn.className = "nav-item";
+    btn.dataset.view = "editor";
+    btn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+      <span>Editor de incidencias</span>`;
+    
+    btn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.__openEditor();
+    };
+
+    // Insertarlo antes de "Configuración"
+    const groups = nav.querySelectorAll(".nav-group");
+    const systemGroup = groups[groups.length - 1];
+    const settingsBtn = systemGroup.querySelector('[data-view="settings"]');
+    if (systemGroup) {
+      if (settingsBtn) systemGroup.insertBefore(btn, settingsBtn);
+      else systemGroup.appendChild(btn);
+    }
+  }
+
+  // Ejecutar inyección del menú (con un pequeño delay por si el DOM carga después)
+  setTimeout(injectMenuButton, 100);
+  setTimeout(injectMenuButton, 500); // refuerzo
+
+  // 4. Parchear las llamadas de EDITOR para que usen __openEditor
   const sn = EDITOR.startNew, se = EDITOR.startEdit, sd = EDITOR.startDuplicate, sc = EDITOR.cancel;
   EDITOR.startNew = () => { sn(); window.__openEditor(); };
   EDITOR.startEdit = (id) => { se(id); window.__openEditor(); };
   EDITOR.startDuplicate = (id) => { sd(id); window.__openEditor(); };
   EDITOR.cancel = () => { sc(); window.__openEditor(); };
-})();     
+
+})();
+
+     
 </script>
 </body>
 </html>
