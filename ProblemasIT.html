@@ -6998,6 +6998,131 @@ const EDITOR = (function(){
     if (idx === -1) list.push(draft);
     else list[idx] = draft;
     STORAGE.saveCustomIncidents(list);
+
+
+/* ============================================================
+   7.13. AUTORREPARACIÓN — garantiza que el editor funcione
+   aunque falten los cambios en el bloque 2 o el bloque 6.
+   ============================================================ */
+(function autoFixEditor(){
+
+  /* A) Si no existe la plantilla tpl-editor, la inyectamos */
+  if (!document.getElementById("tpl-editor")){
+    const tpl = document.createElement("template");
+    tpl.id = "tpl-editor";
+    tpl.innerHTML = '<section class="view" data-view="editor"><div id="editor-root"></div></section>';
+    document.body.appendChild(tpl);
+    console.info("[ITSC] Plantilla tpl-editor inyectada automáticamente.");
+  }
+
+  /* B) Si el bloque 6 no conoce la vista, la registramos interceptando
+     la primera llamada a UI.goto("editor") desde el listener del menú.
+     Para ello, añadimos un listener en captura al botón del menú. */
+  const navBtn = document.querySelector('[data-view="editor"]');
+  if (navBtn){
+    /* Reemplazamos el listener original por uno nuevo que hace todo */
+    const newBtn = navBtn.cloneNode(true);
+    navBtn.parentNode.replaceChild(newBtn, navBtn);
+    newBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      irAlEditor();
+    });
+  }
+
+  function irAlEditor(){
+    /* Aseguramos que el contenedor existe y pintamos directamente,
+       sin depender de UI.goto ni de VIEW_META. */
+    const viewRoot = document.getElementById("view-root");
+    if (!viewRoot) return;
+
+    /* ¿Ya estamos en el editor? */
+    if (viewRoot.querySelector("#editor-root")) return;
+
+    viewRoot.innerHTML = "";
+
+    const section = document.createElement("section");
+    section.className = "view";
+    section.setAttribute("data-view", "editor");
+
+    const title = document.createElement("div");
+    title.className = "view-head";
+    title.innerHTML = '<div><h1 class="view-title">Editor de incidencias</h1>'
+      + '<p class="view-sub">Crea incidencias personalizadas para tus alumnos.</p></div>';
+    section.appendChild(title);
+
+    const inner = document.createElement("div");
+    inner.id = "editor-root";
+    section.appendChild(inner);
+
+    viewRoot.appendChild(section);
+
+    /* Topbar */
+    const tTitle = document.getElementById("topbar-title");
+    const tCrumb = document.getElementById("topbar-crumbs");
+    if (tTitle) tTitle.textContent = "Editor de incidencias";
+    if (tCrumb) tCrumb.textContent = "Crea y gestiona incidencias personalizadas";
+
+    /* Nav activo */
+    document.querySelectorAll(".nav-item").forEach(b => {
+      b.classList.toggle("active", b.dataset.view === "editor");
+    });
+
+    /* Cerrar menú móvil */
+    if (window.innerWidth <= 900){
+      const sb = document.getElementById("sidebar");
+      if (sb) sb.classList.remove("open");
+    }
+
+    /* Pintar el editor */
+    try {
+      const draft = EDITOR.getDraft();
+      if (draft) renderEditorForm(inner, draft);
+      else renderEditorList(inner);
+    } catch(err){
+      console.error("[ITSC] Error al renderizar el editor:", err);
+      inner.innerHTML = '<div class="panel" style="border-color:var(--danger)">'
+        + '<h3 class="fw-700 mb-2">Error al abrir el editor</h3>'
+        + '<p class="text-dim text-sm">' + (err && err.message ? err.message : "Error desconocido") + '</p>'
+        + '<p class="text-mute text-sm mt-2">Abre la consola (F12) para más detalles.</p>'
+        + '</div>';
+    }
+  }
+
+  /* C) Exponemos la función para que EDITOR.startNew / startEdit /
+     startDuplicate puedan llamarla sin depender de UI.goto. */
+  window.__openEditor = irAlEditor;
+
+  /* D) Parcheamos EDITOR para que use __openEditor en lugar de UI.goto
+     si UI.goto falla. */
+  const originalStartNew = EDITOR.startNew;
+  const originalStartEdit = EDITOR.startEdit;
+  const originalStartDuplicate = EDITOR.startDuplicate;
+  const originalCancel = EDITOR.cancel;
+
+  function openEditorSafely(){
+    try {
+      UI.goto("editor");
+      /* Verificamos que realmente se abrió */
+      setTimeout(() => {
+        const root = document.getElementById("editor-root");
+        if (!root) irAlEditor(); /* fallback */
+      }, 0);
+    } catch(e){
+      console.warn("[ITSC] UI.goto falló, usando fallback:", e);
+      irAlEditor();
+    }
+  }
+
+  EDITOR.startNew = function(){ const d = originalStartNew(); openEditorSafely(); return d; };
+  EDITOR.startEdit = function(id){ const d = originalStartEdit(id); openEditorSafely(); return d; };
+  EDITOR.startDuplicate = function(id){ const d = originalStartDuplicate(id); openEditorSafely(); return d; };
+  EDITOR.cancel = function(){ originalCancel(); openEditorSafely(); };
+
+  console.info("[ITSC] Autorreparación del editor activa.");
+})();
+
+     
     CUSTOM_INCIDENTS.reload();
 
     const wasEdit = editMode;
