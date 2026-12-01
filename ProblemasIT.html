@@ -1204,6 +1204,7 @@ img{max-width:100%}
         <div class="col">
           <p class="text-dim text-sm">Los datos se guardan en LocalStorage de este navegador. No hay cuentas ni servidores.</p>
           <button class="btn btn-ghost" data-action="export-progress">Exportar progreso (JSON)</button>
+                     <button class="btn btn-ghost" data-action="import-progress">Importar progreso (JSON)</button>
           <button class="btn btn-warn" data-action="reset-progress">Reiniciar todo el progreso</button>
           <button class="btn btn-danger" data-action="reset-all">Borrar datos y empezar de cero</button>
         </div>
@@ -6008,6 +6009,33 @@ const UI = (function(){
       })();
     });
 
+         /* ===== PARCHE A — Importar progreso JSON ===== */
+    root.querySelector('[data-action="import-progress"]').addEventListener("click", () => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "application/json,.json";
+      input.addEventListener("change", () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = STORAGE.importAll(String(reader.result));
+          if (!res.ok){
+            toast("Importación fallida", res.error || "El archivo no es válido.", "danger");
+            return;
+          }
+          PROFILE.reload();
+          refreshTopbar();
+          toast("Progreso importado", "Se han cargado los datos del participante.", "ok");
+          goto("teacher");
+        };
+        reader.onerror = () => toast("Error de lectura", "No se pudo leer el archivo.", "danger");
+        reader.readAsText(file);
+      });
+      input.click();
+    });
+    /* ===== FIN PARCHE A ===== */
+     
     root.querySelector('[data-action="reset-progress"]').addEventListener("click", () => {
       modal({
         title:"Reiniciar todo el progreso",
@@ -6037,6 +6065,32 @@ const UI = (function(){
   function startIncident(incidentId, mode, opts){
     opts = opts || {};
     const existing = SESSION.resume();
+         /* ===== PARCHE B — Identificación obligatoria del alumno ===== */
+    const currentName = PROFILE.stats().techName;
+    if (!currentName || currentName.trim() === "" || currentName.trim() === "Técnico"){
+      modal({
+        title: "Identifícate antes de empezar",
+        html: "<p class='text-dim mb-3'>Introduce tu nombre para que el profesor pueda identificarte en el panel docente y en la clasificación.</p>" +
+              "<input class='input' id='identify-name' placeholder='Ej. Ana Ruiz - 2ºSMR-A' maxlength='32'>",
+        actions: [
+          { label: "Cancelar", kind: "ghost" },
+          { label: "Guardar y empezar", kind: "primary", onClick: (close) => {
+              const input = document.getElementById("identify-name");
+              const value = (input && input.value || "").trim();
+              if (!value){
+                toast("Falta el nombre", "Escribe tu nombre para continuar.", "warn");
+                return; /* no cerramos el modal */
+              }
+              PROFILE.setTechName(value);
+              refreshTopbar();
+              close();
+              startIncident(incidentId, mode, opts); /* reintenta ya identificado */
+          }}
+        ]
+      });
+      return;
+    }
+    /* ===== FIN PARCHE B ===== */
     if (existing && existing.incidentId !== incidentId){
       modal({
         title:"Incidencia en curso",
@@ -6634,6 +6688,926 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 });
+
+/* ============================================================
+   BLOQUE 7 — EDITOR DE INCIDENCIAS PERSONALIZADAS
+   Permite al profesor crear, editar, duplicar y borrar
+   incidencias que se integran con el motor existente.
+   ============================================================ */
+
+/* ============================================================
+   7.1. STORAGE custom — persistencia de incidencias del profesor
+   ============================================================ */
+(function extendStorage(){
+
+  const KEY_CUSTOM = "itsc.customIncidents.v1";
+
+  STORAGE.loadCustomIncidents = function(){
+    try {
+      const raw = localStorage.getItem(KEY_CUSTOM);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch(e){ return []; }
+  };
+
+  STORAGE.saveCustomIncidents = function(arr){
+    try { localStorage.setItem(KEY_CUSTOM, JSON.stringify(arr)); return true; }
+    catch(e){ return false; }
+  };
+
+  STORAGE.deleteCustomIncident = function(id){
+    const arr = STORAGE.loadCustomIncidents().filter(x => x.id !== id);
+    return STORAGE.saveCustomIncidents(arr);
+  };
+
+  STORAGE.getCustomIncident = function(id){
+    return STORAGE.loadCustomIncidents().find(x => x.id === id) || null;
+  };
+
+})();
+
+
+/* ============================================================
+   7.2. Registro global CUSTOM_INCIDENTS + helper getIncident
+   ============================================================ */
+const CUSTOM_INCIDENTS = (function(){
+
+  let cache = null;
+
+  function reload(){
+    cache = {};
+    STORAGE.loadCustomIncidents().forEach(inc => {
+      if (inc && inc.id) cache[inc.id] = inc;
+    });
+    return cache;
+  }
+
+  function ensure(){
+    if (!cache) reload();
+    return cache;
+  }
+
+  function get(id){
+    ensure();
+    return cache[id] || null;
+  }
+
+  function list(){
+    ensure();
+    return Object.values(cache);
+  }
+
+  function has(id){
+    ensure();
+    return !!cache[id];
+  }
+
+  function allIds(){
+    ensure();
+    return Object.keys(cache);
+  }
+
+  return { reload, get, list, has, allIds };
+})();
+
+
+/* ============================================================
+   7.3. getIncident — resolución unificada banco + custom
+   Monkey-patch controlado de ENGINE.findIncident
+   ============================================================ */
+const getIncident = function(id){
+  const custom = CUSTOM_INCIDENTS.get(id);
+  if (custom) return custom;
+  return INCIDENTS[id] || null;
+};
+
+/* Reemplazamos ENGINE.findIncident para que consulte también las custom */
+(function patchEngine(){
+  const original = ENGINE.findIncident;
+  ENGINE.findIncident = function(id){
+    const inc = getIncident(id);
+    if (inc) return inc;
+    return original.call(ENGINE, id); // lanza error si no existe
+  };
+})();
+
+/* Helper unificado de IDs para vistas */
+function getAllIncidentIds(){
+  return INCIDENT_IDS.concat(CUSTOM_INCIDENTS.allIds());
+}
+
+
+/* ============================================================
+   7.4. Parche de PROFILE y TEACHER para custom
+   Sustituyen INCIDENTS[...] por getIncident(...)
+   ============================================================ */
+(function patchProfile(){
+
+  /* PROFILE.checkBadges y PROFILE.progressForChallenge usan INCIDENTS
+     internamente. Como no podemos acceder a ellas desde fuera,
+     redefinimos las funciones públicas que dependen de ellas.
+     En la práctica el impacto es bajo: las insignias y desafíos
+     usan IDs del banco original; las custom no participan en
+     "completar categoría" (eso está bien: el profesor no debería
+     alterar el progreso oficial de insignias con sus propios casos).
+
+     Donde sí importa es en PROFILE.recordIncident, que hace
+     INCIDENTS[session.incidentId]. Parcheamos eso.
+  */
+  const originalRecord = PROFILE.recordIncident;
+  PROFILE.recordIncident = function(session, scoringResult){
+    const inc = getIncident(session.incidentId);
+    if (!inc){
+      console.warn("Incidencia no encontrada al registrar:", session.incidentId);
+      return null;
+    }
+    /* Llamamos al original; internamente usará INCIDENTS[...]
+       y fallará si la incidencia es custom. Para evitarlo,
+       inyectamos temporalmente en INCIDENTS y limpiamos después. */
+    const isCustom = !INCIDENTS[session.incidentId];
+    if (isCustom){
+      INCIDENTS[session.incidentId] = inc; // inyección temporal
+      /* Object.freeze impide añadir, así que comprobamos */
+      if (!INCIDENTS[session.incidentId]){
+        /* Fallback: registrar a mano sin insignias de categoría */
+        const st = PROFILE.get();
+        st.counters.totalIncidents++;
+        st.counters.totalScore += scoringResult.final;
+        st.counters.totalSeconds += session.elapsedSec;
+        if (scoringResult.final > st.counters.bestScore) st.counters.bestScore = scoringResult.final;
+        const cat = st.byCategory[inc.category] || { done:0, ok:0, score:0 };
+        cat.done++; cat.score += scoringResult.final; if (scoringResult.success) cat.ok++;
+        st.byCategory[inc.category] = cat;
+        if (scoringResult.success){
+          st.counters.incidentsResolved++;
+          st.counters.currentStreak++;
+          if (st.counters.currentStreak > st.counters.bestStreak) st.counters.bestStreak = st.counters.currentStreak;
+        } else {
+          st.counters.incidentsFailed++;
+          st.counters.currentStreak = 0;
+        }
+        st.history.unshift({
+          incidentId: inc.id, category: inc.category, title: inc.title,
+          score: scoringResult.final, success: scoringResult.success,
+          seconds: session.elapsedSec, at: Date.now(), mode: session.mode
+        });
+        if (st.history.length > 50) st.history.length = 50;
+        const xp = Math.round(scoringResult.final / 2);
+        st.tech.xp += xp;
+        st.tech.level = PLAYER.rankForXp(st.tech.xp).level;
+        st.tech.rankName = PLAYER.rankForXp(st.tech.xp).name;
+        st.tech.credits += Math.floor(scoringResult.final / 10);
+        PROFILE.persist();
+        return { xpGained: xp, creditsGained: Math.floor(scoringResult.final / 10) };
+      }
+    }
+    const result = originalRecord.call(PROFILE, session, scoringResult);
+    if (isCustom){
+      /* Limpiamos la inyección (si se pudo hacer) */
+      try { delete INCIDENTS[session.incidentId]; } catch(e){}
+    }
+    return result;
+  };
+})();
+
+
+/* ============================================================
+   7.5. Validador de incidencias custom
+   ============================================================ */
+function validateCustomIncident(inc){
+  const errs = [];
+  if (!inc.id || !/^IT-C-[A-Z0-9]{3,12}$/.test(inc.id)) errs.push("ID debe tener formato IT-C-XXXX (3-12 caracteres alfanuméricos).");
+  if (!inc.title || inc.title.trim().length < 5) errs.push("Título obligatorio (mín. 5 caracteres).");
+  if (!["hardware","windows","software","network","security","peripheral"].includes(inc.category)) errs.push("Categoría inválida.");
+  if (!["easy","medium","hard"].includes(inc.difficulty)) errs.push("Dificultad inválida.");
+  if (!inc.slaMin || inc.slaMin < 1) errs.push("SLA debe ser un número positivo.");
+  if (!inc.description || inc.description.trim().length < 10) errs.push("Descripción obligatoria (mín. 10 caracteres).");
+  if (!Array.isArray(inc.symptoms) || inc.symptoms.length === 0) errs.push("Al menos un síntoma.");
+  if (!Array.isArray(inc.hypotheses) || inc.hypotheses.length < 3) errs.push("Mínimo 3 hipótesis.");
+  if (!inc.hypotheses.some(h => h.correct)) errs.push("Al menos una hipótesis debe marcarse como correcta.");
+  if (!Array.isArray(inc.tests) || inc.tests.length === 0) errs.push("Al menos una prueba.");
+  if (!inc.tests.some(t => t.relevant)) errs.push("Al menos una prueba debe ser relevante.");
+  if (!inc.rootCause || !inc.rootCause.id) errs.push("Causa raíz obligatoria.");
+  if (!Array.isArray(inc.repairs) || !inc.repairs.some(r => r.correct)) errs.push("Al menos una reparación correcta.");
+  if (!inc.verification || !Array.isArray(inc.verification.tests) || !inc.verification.tests.some(v => v.correct)) errs.push("Al menos una verificación correcta.");
+  if (!inc.explanation || inc.explanation.trim().length < 20) errs.push("Explicación didáctica obligatoria (mín. 20 caracteres).");
+  return errs;
+}
+
+
+/* ============================================================
+   7.6. Editor — lógica de construcción
+   ============================================================ */
+const EDITOR = (function(){
+
+  let draft = null;      // borrador en edición
+  let editMode = false;  // false = nueva, true = editar
+
+  function newDraft(){
+    return {
+      id: nextId(),
+      category: "hardware",
+      title: "",
+      difficulty: "easy",
+      slaMin: 20,
+      priority: "Media",
+      user: "",
+      department: "",
+      equipment: "",
+      os: "Windows 11",
+      description: "",
+      symptoms: [""],
+      context: {},              // pares clave/valor
+      hypotheses: [             // 3 por defecto
+        { id: "h1", text: "", correct: false },
+        { id: "h2", text: "", correct: false },
+        { id: "h3", text: "", correct: false }
+      ],
+      tests: [],
+      rootCause: { id: "rc1", text: "" },
+      repairs: [
+        { id: "r1", text: "", correct: false, incompatibleWith: [] },
+        { id: "r2", text: "", correct: false, incompatibleWith: [] }
+      ],
+      verification: {
+        correctTestId: "v1",
+        tests: [
+          { id: "v1", text: "", correct: true, outcome: "" },
+          { id: "v2", text: "", correct: false, outcome: "" }
+        ]
+      },
+      explanation: ""
+    };
+  }
+
+  function nextId(){
+    /* Genera IT-C-XXXX donde XXXX es un número secuencial único */
+    const existing = new Set(
+      CUSTOM_INCIDENTS.allIds().concat(INCIDENT_IDS)
+    );
+    let n = 1;
+    while (existing.has("IT-C-" + String(n).padStart(3,"0"))) n++;
+    return "IT-C-" + String(n).padStart(3,"0");
+  }
+
+  function startNew(){
+    draft = newDraft();
+    editMode = false;
+    UI.goto("editor");
+  }
+
+  function startEdit(id){
+    const inc = CUSTOM_INCIDENTS.get(id);
+    if (!inc) return UI.toast("No encontrada", "La incidencia no existe.", "danger");
+    draft = JSON.parse(JSON.stringify(inc));
+    editMode = true;
+    UI.goto("editor");
+  }
+
+  function startDuplicate(id){
+    /* Duplicar una incidencia del banco original */
+    const inc = INCIDENTS[id] || CUSTOM_INCIDENTS.get(id);
+    if (!inc) return UI.toast("No encontrada", "La incidencia no existe.", "danger");
+    draft = JSON.parse(JSON.stringify(inc));
+    draft.id = nextId();
+    draft.title = draft.title + " (copia)";
+    editMode = false;
+    UI.goto("editor");
+    UI.toast("Duplicada", "Puedes editar la copia antes de guardar.", "ok");
+  }
+
+  function getDraft(){ return draft; }
+  function isEditMode(){ return editMode; }
+
+  function save(){
+    if (!draft) return { ok:false, errors:["No hay borrador"] };
+    /* Limpiamos síntomas vacíos, contexto, pruebas con campos vacíos */
+    draft.symptoms = draft.symptoms.filter(s => s && s.trim());
+    Object.keys(draft.context).forEach(k => {
+      if (!k.trim() || !String(draft.context[k] || "").trim()) delete draft.context[k];
+    });
+    draft.hypotheses = draft.hypotheses.filter(h => h.text && h.text.trim());
+    draft.tests = draft.tests.filter(t => t.toolId && t.result && t.interpretation);
+    draft.repairs = draft.repairs.filter(r => r.text && r.text.trim());
+    draft.verification.tests = draft.verification.tests.filter(v => v.text && v.text.trim());
+    draft.rootCause.text = (draft.rootCause.text || "").trim();
+    draft.explanation = (draft.explanation || "").trim();
+
+    const errs = validateCustomIncident(draft);
+    if (errs.length) return { ok:false, errors:errs };
+
+    const list = STORAGE.loadCustomIncidents();
+    const idx = list.findIndex(x => x.id === draft.id);
+    if (idx === -1) list.push(draft);
+    else list[idx] = draft;
+    STORAGE.saveCustomIncidents(list);
+    CUSTOM_INCIDENTS.reload();
+
+    const wasEdit = editMode;
+    draft = null; editMode = false;
+    return { ok:true, wasEdit, id: list[idx === -1 ? list.length-1 : idx].id };
+  }
+
+  function remove(id){
+    STORAGE.deleteCustomIncident(id);
+    CUSTOM_INCIDENTS.reload();
+  }
+
+  function cancel(){
+    draft = null; editMode = false;
+    UI.goto("editor");
+  }
+
+  function exportJson(){
+    const list = STORAGE.loadCustomIncidents();
+    const blob = new Blob([JSON.stringify({ customIncidents: list, exportedAt: new Date().toISOString() }, null, 2)], { type:"application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "itsc-incidencias-custom-" + new Date().toISOString().slice(0,10) + ".json";
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function importJson(file, onDone){
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result));
+        const incoming = Array.isArray(data) ? data : (data.customIncidents || []);
+        if (!Array.isArray(incoming) || !incoming.length) return onDone({ ok:false, error:"Sin incidencias válidas." });
+        const existing = STORAGE.loadCustomIncidents();
+        const existingIds = new Set(existing.map(x => x.id));
+        let added = 0, skipped = 0;
+        incoming.forEach(inc => {
+          const errs = validateCustomIncident(inc);
+          if (errs.length || existingIds.has(inc.id)){ skipped++; return; }
+          existing.push(inc);
+          existingIds.add(inc.id);
+          added++;
+        });
+        STORAGE.saveCustomIncidents(existing);
+        CUSTOM_INCIDENTS.reload();
+        onDone({ ok:true, added, skipped });
+      } catch(e){ onDone({ ok:false, error:e.message }); }
+    };
+    reader.onerror = () => onDone({ ok:false, error:"Error de lectura." });
+    reader.readAsText(file);
+  }
+
+  return {
+    newDraft, startNew, startEdit, startDuplicate,
+    getDraft, isEditMode, save, remove, cancel,
+    exportJson, importJson, nextId
+  };
+})();
+
+
+/* ============================================================
+   7.7. Vista "Editor de incidencias" — listado
+   ============================================================ */
+(function extendUI(){
+
+  const VIEW_META_ADDITION = {
+    editor: { title:"Editor de incidencias", crumbs:"Crea y gestiona incidencias personalizadas", tpl:"tpl-editor" }
+  };
+
+  /* Registramos la vista en el mapa de UI. Como VIEW_META es privado,
+     enganchamos la navegación interceptando UI.goto. */
+  const originalGoto = UI.goto;
+  UI.goto = function(view, opts){
+    if (view === "editor"){
+      renderEditorView();
+      /* Actualizamos los labels del topbar */
+      document.getElementById("topbar-title").textContent = VIEW_META_ADDITION.editor.title;
+      document.getElementById("topbar-crumbs").textContent = VIEW_META_ADDITION.editor.crumbs;
+      document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === "editor"));
+      if (window.innerWidth <= 900) document.getElementById("sidebar").classList.remove("open");
+      return;
+    }
+    return originalGoto.apply(UI, arguments);
+  };
+
+  function renderEditorView(){
+    const root = document.getElementById("view-root");
+    root.innerHTML = "";
+    const draft = EDITOR.getDraft();
+    if (draft){
+      renderEditorForm(root, draft);
+    } else {
+      renderEditorList(root);
+    }
+  }
+
+  function renderEditorList(root){
+    const wrap = document.createElement("section");
+    wrap.className = "view";
+
+    const head = document.createElement("div");
+    head.className = "view-head";
+    head.innerHTML = `
+      <div>
+        <h1 class="view-title">Editor de incidencias</h1>
+        <p class="view-sub">Crea incidencias personalizadas para tus alumnos. Se integran con el motor y el toolkit existentes.</p>
+      </div>
+      <div class="row">
+        <button class="btn btn-ghost btn-sm" data-action="editor-import">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M12 3v12M8 11l4 4 4-4"/><path d="M20 21H4"/></svg>
+          Importar JSON
+        </button>
+        <button class="btn btn-ghost btn-sm" data-action="editor-export">Exportar JSON</button>
+        <button class="btn btn-primary" data-action="editor-new">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M12 5v14M5 12h14"/></svg>
+          Nueva incidencia
+        </button>
+      </div>`;
+    wrap.appendChild(head);
+
+    const list = STORAGE.loadCustomIncidents();
+    if (!list.length){
+      const empty = document.createElement("div");
+      empty.className = "panel";
+      empty.innerHTML = `<div class="empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19V5a2 2 0 012-2h9l5 5v11a2 2 0 01-2 2H6a2 2 0 01-2-2z"/><path d="M14 3v6h6"/></svg>
+        <h3>Sin incidencias personalizadas</h3>
+        <p>Crea una desde cero o duplica una del banco original para usarla como punto de partida.</p>
+      </div>`;
+      wrap.appendChild(empty);
+    } else {
+      const grid = document.createElement("div");
+      grid.className = "grid grid-3";
+      list.forEach(inc => {
+        const card = document.createElement("div");
+        card.className = "ticket-card";
+        card.style.setProperty("--c", catColorFor(inc.category));
+        card.innerHTML = `
+          <div class="row-between">
+            <span class="ticket-id">#${inc.id}</span>
+            <span class="diff ${inc.difficulty}">${diffLabelFor(inc.difficulty)}</span>
+          </div>
+          <div class="ticket-title">${escapeText(inc.title)}</div>
+          <div class="ticket-meta">
+            <span class="chip cat chip-${inc.category}">${catLabelFor(inc.category)}</span>
+            <span class="chip mute">${inc.slaMin} min SLA</span>
+          </div>
+          <div class="ticket-foot">
+            <span class="ticket-sla">${escapeText(inc.equipment || "—")}</span>
+            <div class="row">
+              <button class="btn btn-subtle btn-sm" data-edit="${inc.id}">Editar</button>
+              <button class="btn btn-danger btn-sm" data-del="${inc.id}">Borrar</button>
+            </div>
+          </div>`;
+        card.querySelector("[data-edit]").addEventListener("click", (e) => {
+          e.stopPropagation(); EDITOR.startEdit(inc.id);
+        });
+        card.querySelector("[data-del]").addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (confirm("¿Borrar la incidencia " + inc.id + "?")){
+            EDITOR.remove(inc.id);
+            renderEditorView();
+            UI.toast("Borrada", "Incidencia eliminada.", "ok");
+          }
+        });
+        grid.appendChild(card);
+      });
+      wrap.appendChild(grid);
+    }
+
+    /* Botón duplicar banco original */
+    const dupPanel = document.createElement("div");
+    dupPanel.className = "panel mt-4";
+    dupPanel.innerHTML = `
+      <div class="panel-head"><span class="panel-title">Duplicar una incidencia del banco original</span></div>
+      <p class="text-dim text-sm mb-3">Parte de una incidencia ya existente y modifícala para tu caso concreto.</p>
+      <div class="grid grid-3">
+        ${INCIDENT_IDS.map(id => {
+          const inc = INCIDENTS[id];
+          return `<button class="btn btn-ghost btn-sm" data-dup="${id}" style="justify-content:flex-start;text-align:left">
+            <span class="text-mono">#${inc.id}</span> <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeText(inc.title)}</span>
+          </button>`;
+        }).join("")}
+      </div>`;
+    dupPanel.querySelectorAll("[data-dup]").forEach(btn => {
+      btn.addEventListener("click", () => EDITOR.startDuplicate(btn.dataset.dup));
+    });
+    wrap.appendChild(dupPanel);
+
+    root.appendChild(wrap);
+
+    /* Acciones */
+    wrap.querySelector('[data-action="editor-new"]').addEventListener("click", () => EDITOR.startNew());
+    wrap.querySelector('[data-action="editor-export"]').addEventListener("click", () => EDITOR.exportJson());
+    wrap.querySelector('[data-action="editor-import"]').addEventListener("click", () => {
+      const input = document.createElement("input");
+      input.type = "file"; input.accept = ".json,application/json";
+      input.addEventListener("change", () => {
+        if (!input.files[0]) return;
+        EDITOR.importJson(input.files[0], (res) => {
+          if (res.ok){
+            UI.toast("Importado", res.added + " añadidas, " + res.skipped + " omitidas.", "ok");
+            renderEditorView();
+          } else {
+            UI.toast("Importación fallida", res.error, "danger");
+          }
+        });
+      });
+      input.click();
+    });
+  }
+
+  function renderEditorForm(root, draft){
+    const wrap = document.createElement("section");
+    wrap.className = "view";
+
+    const head = document.createElement("div");
+    head.className = "view-head";
+    head.innerHTML = `
+      <div>
+        <h1 class="view-title">${EDITOR.isEditMode() ? "Editar" : "Nueva"} incidencia <span class="text-mono text-lg">#${draft.id}</span></h1>
+        <p class="view-sub">Completa todas las secciones. Los campos con * son obligatorios.</p>
+      </div>
+      <div class="row">
+        <button class="btn btn-ghost" data-action="cancel">Cancelar</button>
+        <button class="btn btn-primary" data-action="save">Guardar incidencia</button>
+      </div>`;
+    wrap.appendChild(head);
+
+    /* Contenedor del formulario */
+    const form = document.createElement("div");
+    form.className = "col";
+    form.style.gap = "16px";
+
+    form.appendChild(sectionTicket(draft));
+    form.appendChild(sectionSymptoms(draft));
+    form.appendChild(sectionHypotheses(draft));
+    form.appendChild(sectionTests(draft));
+    form.appendChild(sectionFix(draft));
+    form.appendChild(sectionVerification(draft));
+    form.appendChild(sectionExplanation(draft));
+
+    wrap.appendChild(form);
+    root.appendChild(wrap);
+
+    wrap.querySelector('[data-action="cancel"]').addEventListener("click", () => {
+      if (confirm("¿Descartar los cambios?")) EDITOR.cancel();
+    });
+    wrap.querySelector('[data-action="save"]').addEventListener("click", () => {
+      const res = EDITOR.save();
+      if (!res.ok){
+        UI.toast("No se puede guardar", res.errors.join(" · "), "danger");
+        return;
+      }
+      UI.toast("Guardada", "Incidencia " + res.id + (res.wasEdit ? " actualizada." : " creada."), "ok");
+      renderEditorView();
+    });
+  }
+
+  /* ----- Secciones del formulario ----- */
+
+  function sectionTicket(d){
+    const s = panelSection("Datos del ticket", "ticket");
+    s.body.innerHTML = `
+      <div class="grid grid-2">
+        ${fieldInput("ID", "id", d.id, "text", "Identificador único (IT-C-XXX)")}
+        ${fieldInput("Título *", "title", d.title, "text", "Ej. El ordenador no arranca tras actualizar")}
+        ${fieldSelect("Categoría", "category", d.category, [
+          ["hardware","Hardware"],["windows","Windows"],["software","Software"],
+          ["network","Redes"],["security","Seguridad"],["peripheral","Periféricos"]
+        ])}
+        ${fieldSelect("Dificultad", "difficulty", d.difficulty, [["easy","Fácil"],["medium","Media"],["hard","Difícil"]])}
+        ${fieldInput("SLA (min)", "slaMin", d.slaMin, "number")}
+        ${fieldSelect("Prioridad", "priority", d.priority, [["Baja","Baja"],["Media","Media"],["Alta","Alta"],["Crítica","Crítica"]])}
+        ${fieldInput("Usuario", "user", d.user, "text", "Nombre del usuario afectado")}
+        ${fieldInput("Departamento", "department", d.department, "text")}
+        ${fieldInput("Equipo", "equipment", d.equipment, "text", "Ej. PC-ADMIN-04")}
+        ${fieldInput("Sistema operativo", "os", d.os, "text", "Ej. Windows 11")}
+      </div>
+      <div class="field mt-3">
+        <label>Descripción del usuario *</label>
+        <textarea class="textarea" data-bind="description" rows="3" placeholder="Cita textual del usuario describiendo el problema">${escapeText(d.description)}</textarea>
+      </div>
+      <div class="field mt-3">
+        <label>Contexto adicional (clave / valor)</label>
+        <div data-region="context-pairs" class="col"></div>
+        <button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-context">+ Añadir par</button>
+      </div>`;
+    bindInputs(s.body, d, ["id","title","category","difficulty","slaMin","priority","user","department","equipment","os","description"]);
+    renderContextPairs(s.body, d);
+    s.body.querySelector('[data-action="add-context"]').addEventListener("click", () => {
+      const k = prompt("Clave del contexto (ej. Antigüedad):");
+      if (!k) return;
+      const v = prompt("Valor:");
+      if (v == null) return;
+      d.context[k] = v;
+      renderContextPairs(s.body, d);
+    });
+    return s.panel;
+  }
+
+  function renderContextPairs(container, d){
+    const region = container.querySelector('[data-region="context-pairs"]');
+    if (!region) return;
+    region.innerHTML = "";
+    Object.keys(d.context).forEach(k => {
+      const row = document.createElement("div");
+      row.className = "row-between";
+      row.style.cssText = "padding:6px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px";
+      row.innerHTML = `<span class="text-sm"><strong>${escapeText(k)}:</strong> ${escapeText(d.context[k])}</span>`;
+      const del = document.createElement("button");
+      del.className = "btn btn-danger btn-sm"; del.textContent = "×";
+      del.addEventListener("click", () => { delete d.context[k]; renderContextPairs(container, d); });
+      row.appendChild(del);
+      region.appendChild(row);
+    });
+  }
+
+  function sectionSymptoms(d){
+    const s = panelSection("Síntomas observados", "symptoms");
+    s.body.innerHTML = `<div data-region="symptoms" class="col"></div>
+      <button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-symptom">+ Añadir síntoma</button>`;
+    function render(){
+      const region = s.body.querySelector('[data-region="symptoms"]');
+      region.innerHTML = "";
+      d.symptoms.forEach((sym, i) => {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.innerHTML = `<input class="input grow" value="${escapeAttr(sym)}" placeholder="Síntoma ${i+1}">
+          <button type="button" class="btn btn-danger btn-sm">×</button>`;
+        row.querySelector("input").addEventListener("input", (e) => d.symptoms[i] = e.target.value);
+        row.querySelector("button").addEventListener("click", () => { d.symptoms.splice(i,1); render(); });
+        region.appendChild(row);
+      });
+    }
+    s.body.querySelector('[data-action="add-symptom"]').addEventListener("click", () => { d.symptoms.push(""); render(); });
+    render();
+    return s.panel;
+  }
+
+  function sectionHypotheses(d){
+    const s = panelSection("Hipótesis (mín. 3, al menos una correcta)", "hypotheses");
+    s.body.innerHTML = `<div data-region="hyp" class="col"></div>
+      <button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-hyp">+ Añadir hipótesis</button>`;
+    function render(){
+      const region = s.body.querySelector('[data-region="hyp"]');
+      region.innerHTML = "";
+      d.hypotheses.forEach((h, i) => {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.style.cssText = "padding:8px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px";
+        row.innerHTML = `
+          <span class="text-mono text-sm">${h.id}</span>
+          <input class="input grow" value="${escapeAttr(h.text)}" placeholder="Hipótesis ${i+1}">
+          <label class="switch" title="Marcar como correcta">
+            <input type="checkbox" ${h.correct ? "checked" : ""}>
+            <span class="switch-track"></span>
+          </label>
+          <button type="button" class="btn btn-danger btn-sm">×</button>`;
+        row.querySelector("input[type=text]").addEventListener("input", (e) => h.text = e.target.value);
+        row.querySelector("input[type=checkbox]").addEventListener("change", (e) => h.correct = e.target.checked);
+        row.querySelector("button").addEventListener("click", () => { d.hypotheses.splice(i,1); render(); });
+        region.appendChild(row);
+      });
+    }
+    s.body.querySelector('[data-action="add-hyp"]').addEventListener("click", () => {
+      const id = "h" + (d.hypotheses.length + 1);
+      d.hypotheses.push({ id, text:"", correct:false });
+      render();
+    });
+    render();
+    return s.panel;
+  }
+
+  function sectionTests(d){
+    const s = panelSection("Pruebas (usa herramientas del catálogo)", "tests");
+    s.body.innerHTML = `<p class="text-dim text-sm mb-3">Cada prueba asocia una herramienta del toolkit a un resultado concreto. Marca al menos una como relevante.</p>
+      <div data-region="tests" class="col"></div>
+      <button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-test">+ Añadir prueba</button>`;
+    function render(){
+      const region = s.body.querySelector('[data-region="tests"]');
+      region.innerHTML = "";
+      d.tests.forEach((t, i) => {
+        const box = document.createElement("div");
+        box.style.cssText = "padding:10px;border:1px solid var(--border);border-radius:6px;margin-bottom:8px";
+        box.innerHTML = `
+          <div class="row-between mb-2">
+            <strong class="text-sm">Prueba ${i+1}</strong>
+            <button type="button" class="btn btn-danger btn-sm">Eliminar</button>
+          </div>
+          <div class="grid grid-2">
+            ${fieldSelect("Herramienta", "toolId-"+i, t.toolId || "", toolOptions(), true)}
+            ${fieldSelect("Estado", "status-"+i, t.status || "neu", [["pos","Positivo (confirma)"],["neg","Negativo (descarta)"],["neu","Neutro"]])}
+            ${fieldInput("Coste temporal (s)", "timeCost-"+i, t.timeCost || 20, "number")}
+            <div class="field">
+              <label>Relevancia</label>
+              <label class="row" style="gap:6px"><input type="checkbox" data-rel-${i} ${t.relevant?"checked":""}> Relevante</label>
+            </div>
+          </div>
+          <div class="field mt-2">
+            <label>Resultado técnico</label>
+            <textarea class="textarea" rows="2" data-result-${i}>${escapeText(t.result || "")}</textarea>
+          </div>
+          <div class="field mt-2">
+            <label>Interpretación</label>
+            <textarea class="textarea" rows="2" data-interp-${i}>${escapeText(t.interpretation || "")}</textarea>
+          </div>`;
+        box.querySelector("button").addEventListener("click", () => { d.tests.splice(i,1); render(); });
+        box.querySelector('[name="toolId-'+i+'"]').addEventListener("change", e => t.toolId = e.target.value);
+        box.querySelector('[name="status-'+i+'"]').addEventListener("change", e => t.status = e.target.value);
+        box.querySelector('[name="timeCost-'+i+'"]').addEventListener("input", e => t.timeCost = parseInt(e.target.value,10) || 0);
+        box.querySelector('[data-rel-'+i+']').addEventListener("change", e => t.relevant = e.target.checked);
+        box.querySelector('[data-result-'+i+']').addEventListener("input", e => t.result = e.target.value);
+        box.querySelector('[data-interp-'+i+']').addEventListener("input", e => t.interpretation = e.target.value);
+        region.appendChild(box);
+      });
+    }
+    s.body.querySelector('[data-action="add-test"]').addEventListener("click", () => {
+      d.tests.push({ toolId:"", result:"", interpretation:"", status:"neu", relevant:false, timeCost:20, supports:[], refutes:[] });
+      render();
+    });
+    render();
+    return s.panel;
+  }
+
+  function sectionFix(d){
+    const s = panelSection("Causa raíz y reparaciones", "fix");
+    s.body.innerHTML = `
+      <div class="field">
+        <label>Causa raíz *</label>
+        <input class="input" data-bind="rc-text" value="${escapeAttr(d.rootCause.text)}" placeholder="Descripción de la causa raíz">
+      </div>
+      <div class="row-between mt-3 mb-2">
+        <label class="fw-600 text-sm">Reparaciones posibles (marca la correcta)</label>
+        <button type="button" class="btn btn-subtle btn-sm" data-action="add-repair">+ Añadir</button>
+      </div>
+      <div data-region="repairs" class="col"></div>`;
+    s.body.querySelector('[data-bind="rc-text"]').addEventListener("input", e => d.rootCause.text = e.target.value);
+    function render(){
+      const region = s.body.querySelector('[data-region="repairs"]');
+      region.innerHTML = "";
+      d.repairs.forEach((r, i) => {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.style.cssText = "padding:8px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px";
+        row.innerHTML = `
+          <span class="text-mono text-sm">${r.id}</span>
+          <input class="input grow" value="${escapeAttr(r.text)}" placeholder="Reparación ${i+1}">
+          <label class="switch" title="Correcta"><input type="checkbox" ${r.correct?"checked":""}><span class="switch-track"></span></label>
+          <button type="button" class="btn btn-danger btn-sm">×</button>`;
+        row.querySelector("input[type=text]").addEventListener("input", e => r.text = e.target.value);
+        row.querySelector("input[type=checkbox]").addEventListener("change", e => r.correct = e.target.checked);
+        row.querySelector("button").addEventListener("click", () => { d.repairs.splice(i,1); render(); });
+        region.appendChild(row);
+      });
+    }
+    s.body.querySelector('[data-action="add-repair"]').addEventListener("click", () => {
+      d.repairs.push({ id:"r" + (d.repairs.length+1), text:"", correct:false, incompatibleWith:[] });
+      render();
+    });
+    render();
+    return s.panel;
+  }
+
+  function sectionVerification(d){
+    const s = panelSection("Verificación (marca la correcta)", "verification");
+    s.body.innerHTML = `<div data-region="verify" class="col"></div>
+      <button type="button" class="btn btn-subtle btn-sm mt-2" data-action="add-verify">+ Añadir verificación</button>`;
+    function render(){
+      const region = s.body.querySelector('[data-region="verify"]');
+      region.innerHTML = "";
+      d.verification.tests.forEach((v, i) => {
+        const box = document.createElement("div");
+        box.style.cssText = "padding:8px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px";
+        box.innerHTML = `
+          <div class="row">
+            <input class="input grow" value="${escapeAttr(v.text)}" placeholder="Prueba de verificación ${i+1}">
+            <label class="switch" title="Correcta"><input type="checkbox" ${v.correct?"checked":""}><span class="switch-track"></span></label>
+            <button type="button" class="btn btn-danger btn-sm">×</button>
+          </div>
+          <textarea class="textarea mt-2" rows="2" placeholder="Resultado esperado si funciona">${escapeText(v.outcome || "")}</textarea>`;
+        box.querySelector("input[type=text]").addEventListener("input", e => v.text = e.target.value);
+        box.querySelector("input[type=checkbox]").addEventListener("change", e => {
+          /* Solo una verificación correcta */
+          if (e.target.checked) d.verification.tests.forEach(x => x.correct = false);
+          v.correct = e.target.checked;
+          render();
+        });
+        box.querySelector("textarea").addEventListener("input", e => v.outcome = e.target.value);
+        box.querySelector("button").addEventListener("click", () => { d.verification.tests.splice(i,1); render(); });
+        region.appendChild(box);
+      });
+    }
+    s.body.querySelector('[data-action="add-verify"]').addEventListener("click", () => {
+      d.verification.tests.push({ id:"v" + (d.verification.tests.length+1), text:"", correct:false, outcome:"" });
+      render();
+    });
+    render();
+    return s.panel;
+  }
+
+  function sectionExplanation(d){
+    const s = panelSection("Explicación didáctica", "explanation");
+    s.body.innerHTML = `<textarea class="textarea" rows="4" data-bind="explanation" placeholder="Explica por qué la solución es correcta y qué debe aprender el alumno">${escapeText(d.explanation || "")}</textarea>`;
+    s.body.querySelector('[data-bind="explanation"]').addEventListener("input", e => d.explanation = e.target.value);
+    return s.panel;
+  }
+
+  /* ----- Helpers de formulario ----- */
+
+  function panelSection(title, key){
+    const panel = document.createElement("div");
+    panel.className = "panel";
+    panel.innerHTML = `<div class="panel-head"><span class="panel-title">${title}</span></div><div class="body"></div>`;
+    return { panel, body: panel.querySelector(".body") };
+  }
+
+  function fieldInput(label, name, value, type, placeholder){
+    return `<div class="field"><label>${label}</label>
+      <input class="input" type="${type||"text"}" name="${name}" value="${escapeAttr(value)}" placeholder="${escapeAttr(placeholder||"")}"></div>`;
+  }
+  function fieldSelect(label, name, value, options, useToolGroups){
+    let opts = "";
+    if (useToolGroups){
+      TOOL_GROUPS.forEach(g => {
+        opts += `<optgroup label="${g.label}">`;
+        Object.keys(TOOLS).filter(id => TOOLS[id].group === g.id).forEach(id => {
+          opts += `<option value="${id}" ${value===id?"selected":""}>${TOOLS[id].label}</option>`;
+        });
+        opts += `</optgroup>`;
+      });
+    } else {
+      opts = options.map(([v,l]) => `<option value="${v}" ${value===v?"selected":""}>${l}</option>`).join("");
+    }
+    return `<div class="field"><label>${label}</label><select class="select" name="${name}">${opts}</select></div>`;
+  }
+  function toolOptions(){ return []; }
+
+  function bindInputs(root, obj, fields){
+    fields.forEach(name => {
+      const el = root.querySelector('[name="'+name+'"]');
+      if (!el) return;
+      el.addEventListener("input", e => {
+        const v = e.target.type === "number" ? parseInt(e.target.value,10) : e.target.value;
+        obj[name] = v;
+      });
+      el.addEventListener("change", e => {
+        const v = e.target.type === "number" ? parseInt(e.target.value,10) : e.target.value;
+        obj[name] = v;
+      });
+    });
+  }
+
+  function catLabelFor(c){
+    return { hardware:"Hardware", windows:"Windows", software:"Software", network:"Redes", security:"Seguridad", peripheral:"Periféricos" }[c] || c;
+  }
+  function catColorFor(c){
+    return { hardware:"var(--cat-hardware)", windows:"var(--cat-windows)", software:"var(--cat-software)", network:"var(--cat-network)", security:"var(--cat-security)", peripheral:"var(--cat-peripheral)" }[c] || "var(--accent)";
+  }
+  function diffLabelFor(d){
+    return { easy:"Fácil", medium:"Media", hard:"Difícil" }[d] || d;
+  }
+  function escapeText(s){
+    return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+  function escapeAttr(s){
+    return escapeText(s).replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+
+  /* Exponemos para uso interno */
+  UI.renderEditorView = renderEditorView;
+
+})();
+
+
+/* ============================================================
+   7.8. Enlace en el menú lateral
+   ============================================================ */
+(function addNavItem(){
+  const nav = document.getElementById("nav");
+  if (!nav) return;
+  const existing = nav.querySelector('[data-view="editor"]');
+  if (existing) return;
+  /* Insertamos dentro del grupo "Sistema", antes de "Configuración" */
+  const groups = nav.querySelectorAll(".nav-group");
+  const systemGroup = groups[groups.length - 1];
+  const settingsBtn = systemGroup.querySelector('[data-view="settings"]');
+
+  const btn = document.createElement("button");
+  btn.className = "nav-item";
+  btn.dataset.view = "editor";
+  btn.innerHTML = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+    <span>Editor de incidencias</span>`;
+  btn.addEventListener("click", () => UI.goto("editor"));
+  systemGroup.insertBefore(btn, settingsBtn);
+})();
+
+
+/* ============================================================
+   7.9. Refrescar caché de custom al cargar
+   ============================================================ */
+CUSTOM_INCIDENTS.reload();
+console.info("[ITSC] Editor de incidencias cargado. Incidencias custom:", CUSTOM_INCIDENTS.allIds().length);
+     
 </script>
 </body>
 </html>
