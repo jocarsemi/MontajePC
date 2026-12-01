@@ -7036,8 +7036,9 @@ function renderEditorList(root){
   };
 }
 
-/* ============================================================
-   7.9. Render Formulario (Corregido Null y Eventos)
+
+     /* ============================================================
+   7.9. Render Formulario (v5 - Corrección de selectores)
    ============================================================ */
 function renderEditorForm(root, d){
   const wrap = document.createElement("section");
@@ -7078,7 +7079,8 @@ function renderEditorForm(root, d){
     d.symptoms.forEach((sym, i) => {
       const r = document.createElement("div"); r.className = "row";
       r.innerHTML = `<input class="input grow" value="${esc(sym)}"><button type="button" class="btn btn-danger btn-sm">×</button>`;
-      r.querySelector("input").oninput = e => d.symptoms[i] = e.target.value;
+      const inputs = r.querySelectorAll("input");
+      if(inputs.length > 0) inputs[0].oninput = e => d.symptoms[i] = e.target.value;
       r.querySelector("button").onclick = () => { d.symptoms.splice(i,1); renderSyms(); };
       box.appendChild(r);
     });
@@ -7093,9 +7095,15 @@ function renderEditorForm(root, d){
     const box = s3.body.querySelector("#hyp-list"); box.innerHTML = "";
     d.hypotheses.forEach((h, i) => {
       const r = document.createElement("div"); r.className = "row";
-      r.innerHTML = `<span class="text-mono">${h.id}</span><input class="input grow" value="${esc(h.text)}"><label class="switch"><input type="checkbox" ${h.correct?'checked':''}><span class="switch-track"></span></label><button type="button" class="btn btn-danger btn-sm">×</button>`;
-      r.querySelector("input[type=text]").oninput = e => h.text = e.target.value;
-      r.querySelector("input[type=checkbox]").onchange = e => h.correct = e.target.checked;
+      r.innerHTML = `<span class="text-mono" style="width:24px">${h.id}</span>
+        <input class="input grow" value="${esc(h.text)}">
+        <label class="switch"><input type="checkbox" ${h.correct?'checked':''}><span class="switch-track"></span></label>
+        <button type="button" class="btn btn-danger btn-sm">×</button>`;
+      const inputs = r.querySelectorAll("input");
+      if(inputs.length >= 2) {
+        inputs[0].oninput = e => h.text = e.target.value;
+        inputs[1].onchange = e => h.correct = e.target.checked;
+      }
       r.querySelector("button").onclick = () => { d.hypotheses.splice(i,1); renderHyps(); };
       box.appendChild(r);
     });
@@ -7120,12 +7128,19 @@ function renderEditorForm(root, d){
         </div>
         <div class="field mt-2"><label>Resultado</label><textarea class="textarea" id="res-${i}">${esc(t.result)}</textarea></div>
         <div class="field mt-2"><label>Interpretación</label><textarea class="textarea" id="int-${i}">${esc(t.interpretation)}</textarea></div>`;
-      b.querySelector(`[name="tool-${i}"]`).onchange = e => t.toolId = e.target.value;
-      b.querySelector(`[name="stat-${i}"]`).onchange = e => t.status = e.target.value;
-      b.querySelector(`[name="time-${i}"]`).oninput = e => t.timeCost = parseInt(e.target.value)||0;
-      b.querySelector(`#rel-${i}`).onchange = e => t.relevant = e.target.checked;
-      b.querySelector(`#res-${i}`).oninput = e => t.result = e.target.value;
-      b.querySelector(`#int-${i}`).oninput = e => t.interpretation = e.target.value;
+      const toolSel = b.querySelector(`[name="tool-${i}"]`);
+      if(toolSel) toolSel.onchange = e => t.toolId = e.target.value;
+      const statSel = b.querySelector(`[name="stat-${i}"]`);
+      if(statSel) statSel.onchange = e => t.status = e.target.value;
+      const timeInp = b.querySelector(`[name="time-${i}"]`);
+      if(timeInp) timeInp.oninput = e => t.timeCost = parseInt(e.target.value)||0;
+      const relCb = b.querySelector(`#rel-${i}`);
+      if(relCb) relCb.onchange = e => t.relevant = e.target.checked;
+      const resTa = b.querySelector(`#res-${i}`);
+      if(resTa) resTa.oninput = e => t.result = e.target.value;
+      const intTa = b.querySelector(`#int-${i}`);
+      if(intTa) intTa.oninput = e => t.interpretation = e.target.value;
+      
       b.querySelector(`#del-${i}`).onclick = () => { d.tests.splice(i,1); renderTests(); };
       box.appendChild(b);
     });
@@ -7145,8 +7160,11 @@ function renderEditorForm(root, d){
     d.repairs.forEach((r, i) => {
       const row = document.createElement("div"); row.className = "row";
       row.innerHTML = `<input class="input grow" value="${esc(r.text)}"><label class="switch"><input type="checkbox" ${r.correct?'checked':''}><span class="switch-track"></span></label><button type="button" class="btn btn-danger btn-sm">×</button>`;
-      row.querySelector("input[type=text]").oninput = e => r.text = e.target.value;
-      row.querySelector("input[type=checkbox]").onchange = e => r.correct = e.target.checked;
+      const inputs = row.querySelectorAll("input");
+      if(inputs.length >= 2) {
+        inputs[0].oninput = e => r.text = e.target.value;
+        inputs[1].onchange = e => r.correct = e.target.checked;
+      }
       row.querySelector("button").onclick = () => { d.repairs.splice(i,1); renderReps(); };
       box.appendChild(row);
     });
@@ -7162,11 +7180,14 @@ function renderEditorForm(root, d){
     d.verification.tests.forEach((v, i) => {
       const row = document.createElement("div"); row.className = "row";
       row.innerHTML = `<input class="input grow" value="${esc(v.text)}"><label class="switch"><input type="checkbox" ${v.correct?'checked':''}><span class="switch-track"></span></label><button type="button" class="btn btn-danger btn-sm">×</button>`;
-      row.querySelector("input[type=text]").oninput = e => v.text = e.target.value;
-      row.querySelector("input[type=checkbox]").onchange = e => {
-        if(e.target.checked) d.verification.tests.forEach(x => x.correct = false);
-        v.correct = e.target.checked; renderVers();
-      };
+      const inputs = row.querySelectorAll("input");
+      if(inputs.length >= 2) {
+        inputs[0].oninput = e => v.text = e.target.value;
+        inputs[1].onchange = e => {
+          if(e.target.checked) d.verification.tests.forEach(x => x.correct = false);
+          v.correct = e.target.checked; renderVers();
+        };
+      }
       row.querySelector("button").onclick = () => { d.verification.tests.splice(i,1); renderVers(); };
       box.appendChild(row);
     });
@@ -7190,8 +7211,6 @@ function renderEditorForm(root, d){
     else { UI.toast("Guardada", "", "ok"); window.__openEditor(); }
   };
 }
-
-
 
 /* ============================================================
    7.10. Bootstrap, menú y Autorreparación (v4 definitiva)
