@@ -1204,6 +1204,7 @@ img{max-width:100%}
         <div class="col">
           <p class="text-dim text-sm">Los datos se guardan en LocalStorage de este navegador. No hay cuentas ni servidores.</p>
           <button class="btn btn-ghost" data-action="export-progress">Exportar progreso (JSON)</button>
+                     <button class="btn btn-ghost" data-action="import-progress">Importar progreso (JSON)</button>
           <button class="btn btn-warn" data-action="reset-progress">Reiniciar todo el progreso</button>
           <button class="btn btn-danger" data-action="reset-all">Borrar datos y empezar de cero</button>
         </div>
@@ -6008,6 +6009,33 @@ const UI = (function(){
       })();
     });
 
+         /* ===== PARCHE A — Importar progreso JSON ===== */
+    root.querySelector('[data-action="import-progress"]').addEventListener("click", () => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "application/json,.json";
+      input.addEventListener("change", () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = STORAGE.importAll(String(reader.result));
+          if (!res.ok){
+            toast("Importación fallida", res.error || "El archivo no es válido.", "danger");
+            return;
+          }
+          PROFILE.reload();
+          refreshTopbar();
+          toast("Progreso importado", "Se han cargado los datos del participante.", "ok");
+          goto("teacher");
+        };
+        reader.onerror = () => toast("Error de lectura", "No se pudo leer el archivo.", "danger");
+        reader.readAsText(file);
+      });
+      input.click();
+    });
+    /* ===== FIN PARCHE A ===== */
+     
     root.querySelector('[data-action="reset-progress"]').addEventListener("click", () => {
       modal({
         title:"Reiniciar todo el progreso",
@@ -6037,6 +6065,32 @@ const UI = (function(){
   function startIncident(incidentId, mode, opts){
     opts = opts || {};
     const existing = SESSION.resume();
+         /* ===== PARCHE B — Identificación obligatoria del alumno ===== */
+    const currentName = PROFILE.stats().techName;
+    if (!currentName || currentName.trim() === "" || currentName.trim() === "Técnico"){
+      modal({
+        title: "Identifícate antes de empezar",
+        html: "<p class='text-dim mb-3'>Introduce tu nombre para que el profesor pueda identificarte en el panel docente y en la clasificación.</p>" +
+              "<input class='input' id='identify-name' placeholder='Ej. Ana Ruiz - 2ºSMR-A' maxlength='32'>",
+        actions: [
+          { label: "Cancelar", kind: "ghost" },
+          { label: "Guardar y empezar", kind: "primary", onClick: (close) => {
+              const input = document.getElementById("identify-name");
+              const value = (input && input.value || "").trim();
+              if (!value){
+                toast("Falta el nombre", "Escribe tu nombre para continuar.", "warn");
+                return; /* no cerramos el modal */
+              }
+              PROFILE.setTechName(value);
+              refreshTopbar();
+              close();
+              startIncident(incidentId, mode, opts); /* reintenta ya identificado */
+          }}
+        ]
+      });
+      return;
+    }
+    /* ===== FIN PARCHE B ===== */
     if (existing && existing.incidentId !== incidentId){
       modal({
         title:"Incidencia en curso",
