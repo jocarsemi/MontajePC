@@ -6804,8 +6804,10 @@ const getIncident = function(id){
 })();
 
 
+
+
 /* ============================================================
-   7.4. Parche PROFILE.recordIncident
+   7.4. Parche PROFILE.recordIncident para incidencias custom
    ============================================================ */
 (function patchProfileRecord(){
   const originalRecord = PROFILE.recordIncident;
@@ -6815,6 +6817,7 @@ const getIncident = function(id){
     if (!inc) return null;
 
     const isCustom = !INCIDENTS[session.incidentId];
+
     if (isCustom){
       try { INCIDENTS[session.incidentId] = inc; } catch(e){}
     }
@@ -6852,53 +6855,17 @@ const getIncident = function(id){
       st.tech.level = PLAYER.rankForXp(st.tech.xp).level;
       st.tech.rankName = PLAYER.rankForXp(st.tech.xp).name;
       st.tech.credits += Math.floor(scoringResult.final / 10);
-      
+
       PROFILE.persist();
       return { xpGained: xp, creditsGained: Math.floor(scoringResult.final / 10) };
     }
 
-  //  const result = originalRecord.call(PROFILE, session, scoringResult);
-  //  if (isCustom) { try { delete INCIDENTS[session.incidentId]; } catch(e){} }
-  //  return result;
-
-    // ... código anterior del parche ...
-
-    // Ejecutamos el guardado normal en LocalStorage
     const result = originalRecord.call(PROFILE, session, scoringResult);
     if (isCustom) { try { delete INCIDENTS[session.incidentId]; } catch(e){} }
-
-    // --- NUEVO: SINCRONIZACIÓN CON FIREBASE ---
-    try {
-      const techName = PROFILE.stats().techName;
-      if (techName && techName !== "Técnico" && window.firebaseDB) {
-        const alumnoRef = window.firebaseDoc(window.firebaseDB, "alumnos", techName);
-        
-        // Enviamos los datos actuales del alumno a Firestore
-        window.firebaseSetDoc(alumnoRef, {
-          nombre: techName,
-          ultimaActualizacion: new Date().toISOString(),
-          xp: PROFILE.stats().xp,
-          nivel: PROFILE.stats().level,
-          rango: PROFILE.stats().rankName,
-          incidenciasResueltas: PROFILE.stats().resolved,
-          historial: PROFILE.stats().history.slice(0, 10), // Guardamos las últimas 10
-          ultimaIncidencia: session.incidentId,
-          puntuacionUltima: scoringResult.final
-        }, { merge: true }); // merge: true evita sobreescribir datos si ya existía
-        
-        console.log("Progreso sincronizado con Firebase para:", techName);
-      }
-    } catch (error) {
-      console.error("Error al guardar en Firebase:", error);
-    }
-    // ------------------------------------------
-
-       return result;
-  }; // <-- Cierra la función PROFILE.recordIncident
-
-})(); // <-- Cierra el IIFE patchProfileRecord
-
-
+    return result;
+  };
+})();
+     
 /* ============================================================
    7.5. Validación
    ============================================================ */
@@ -7388,6 +7355,53 @@ window.__renderEditor = renderEditorView;
   EDITOR.startDuplicate = (id) => { sd(id); window.__openEditor(); };
   EDITOR.cancel = () => { sc(); window.__openEditor(); };
 
+})();
+
+/* ============================================================
+   SINCRONIZACIÓN FINAL CON FIREBASE
+   ============================================================ */
+(function syncFirebaseAlFinal() {
+  // Guardamos la función original (la que guarda en LocalStorage)
+  const originalSave = PROFILE.recordIncident;
+
+  // La reemplazamos por una nueva que hace lo mismo + guarda en Firebase
+  PROFILE.recordIncident = function(session, scoringResult) {
+    // 1. Guardar en LocalStorage
+    const result = originalSave.call(PROFILE, session, scoringResult);
+
+    // 2. Intentar guardar en Firebase
+    try {
+      const techName = PROFILE.stats().techName;
+      
+      if (techName && techName !== "Técnico" && window.firebaseDB) {
+        const db = window.firebaseDB;
+        const docRef = window.firebaseDoc(db, "alumnos", techName);
+        
+        const dataToSave = {
+          nombre: techName,
+          ultimaActualizacion: new Date().toISOString(),
+          xp: PROFILE.stats().xp,
+          nivel: PROFILE.stats().level,
+          rango: PROFILE.stats().rankName,
+          incidenciasResueltas: PROFILE.stats().resolved,
+          historialReciente: PROFILE.stats().history.slice(0, 5),
+          ultimaIncidencia: session.incidentId,
+          puntuacion: scoringResult.final,
+          exito: scoringResult.success
+        };
+
+        window.firebaseSetDoc(docRef, dataToSave, { merge: true })
+          .then(() => console.log("✅ Guardado en Firebase:", techName))
+          .catch((e) => console.error("❌ Error Firebase:", e.message));
+      }
+    } catch (error) {
+      console.warn("No se pudo conectar con Firebase:", error);
+    }
+
+    return result;
+  };
+  
+  console.log("🚀 Sincronización con Firebase activada al final del script.");
 })();
 
      
