@@ -7495,32 +7495,40 @@ window.__renderEditor = renderEditorView;
      /* ============================================================
    PANEL DOCENTE — LECTURA DESDE FIREBASE (v4 - Infalible)
    ============================================================ */
+/* ============================================================
+   PANEL DOCENTE — LECTURA DESDE FIREBASE (v5 - Definitivo)
+   ============================================================ */
 (function panelDocenteNube() {
-  // Enganchamos la función de navegación de la app para detectar cuando vamos al panel
-  const originalGoto = UI.goto;
   
-  UI.goto = function(view, opts) {
-    originalGoto.call(UI, view, opts); // Ejecuta la navegación normal
+  // Revisamos cada 500ms si estamos en la vista del profesor
+  setInterval(() => {
+    const title = document.getElementById("topbar-title");
     
-    if (view === "teacher") {
-      // Esperamos 100ms a que la vista se pinte
-      setTimeout(() => {
-        const root = document.querySelector('[data-region="teacher-participants"]');
-        if (!root || document.getElementById("btn-nube")) return;
-
+    // Si el título de la barra superior es "Panel docente"...
+    if (title && title.textContent === "Panel docente") {
+      
+      // Buscamos el contenedor de la tabla (el que tiene el ID que usa la app)
+      const root = document.querySelector('[data-region="teacher-participants"]');
+      
+      // Si estamos en el panel, existe el contenedor y NO hemos puesto el botón aún...
+      if (root && !document.getElementById("btn-nube")) {
+        
+        // Creamos el contenedor del botón
         const contenedor = document.createElement("div");
+        contenedor.id = "contenedor-nube";
         contenedor.style.marginBottom = "20px";
         
         const boton = document.createElement("button");
         boton.id = "btn-nube";
         boton.className = "btn btn-primary btn-sm";
         boton.innerHTML = "☁️ Descargar resultados de la nube";
-        contenedor.appendChild(boton);
         
+        contenedor.appendChild(boton);
         root.parentNode.insertBefore(contenedor, root);
 
+        // Lógica del botón
         boton.onclick = async () => {
-          if (!window.firebaseReady) return alert("Firebase aún se está cargando, espera un momento.");
+          if (!window.firebaseReady) return alert("Firebase aún se está cargando, espera 2 segundos.");
           
           boton.textContent = "Descargando...";
           boton.disabled = true;
@@ -7554,8 +7562,9 @@ window.__renderEditor = renderEditorView;
             });
             html += `</tbody></table>`;
             
+            // Reemplazamos la lista local por la de la nube
             root.innerHTML = html;
-            boton.textContent = "✅ Datos actualizados";
+            boton.textContent = "✅ Datos actualizados desde la nube";
             boton.className = "btn btn-success btn-sm";
             boton.disabled = false;
             
@@ -7566,9 +7575,9 @@ window.__renderEditor = renderEditorView;
             boton.disabled = false;
           }
         };
-      }, 150);
+      }
     }
-  };
+  }, 500); // Revisa cada medio segundo
 })();
 
      
