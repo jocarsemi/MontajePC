@@ -6850,11 +6850,46 @@ const getIncident = function(id){
       return { xpGained: xp, creditsGained: Math.floor(scoringResult.final / 10) };
     }
 
+  //  const result = originalRecord.call(PROFILE, session, scoringResult);
+  //  if (isCustom) { try { delete INCIDENTS[session.incidentId]; } catch(e){} }
+  //  return result;
+
+    // ... código anterior del parche ...
+
+    // Ejecutamos el guardado normal en LocalStorage
     const result = originalRecord.call(PROFILE, session, scoringResult);
     if (isCustom) { try { delete INCIDENTS[session.incidentId]; } catch(e){} }
-    return result;
-  };
-})();
+
+    // --- NUEVO: SINCRONIZACIÓN CON FIREBASE ---
+    try {
+      const techName = PROFILE.stats().techName;
+      if (techName && techName !== "Técnico" && window.firebaseDB) {
+        const alumnoRef = window.firebaseDoc(window.firebaseDB, "alumnos", techName);
+        
+        // Enviamos los datos actuales del alumno a Firestore
+        window.firebaseSetDoc(alumnoRef, {
+          nombre: techName,
+          ultimaActualizacion: new Date().toISOString(),
+          xp: PROFILE.stats().xp,
+          nivel: PROFILE.stats().level,
+          rango: PROFILE.stats().rankName,
+          incidenciasResueltas: PROFILE.stats().resolved,
+          historial: PROFILE.stats().history.slice(0, 10), // Guardamos las últimas 10
+          ultimaIncidencia: session.incidentId,
+          puntuacionUltima: scoringResult.final
+        }, { merge: true }); // merge: true evita sobreescribir datos si ya existía
+        
+        console.log("Progreso sincronizado con Firebase para:", techName);
+      }
+    } catch (error) {
+      console.error("Error al guardar en Firebase:", error);
+    }
+    // ------------------------------------------
+
+       return result;
+  }; // <-- Cierra la función PROFILE.recordIncident
+
+})(); // <-- Cierra el IIFE patchProfileRecord
 
 
 /* ============================================================
