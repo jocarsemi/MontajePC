@@ -7588,10 +7588,15 @@ window.__renderEditor = renderEditorView;
    ============================================================ */
 
 // A) FUNCIÓN PARA EL BOTÓN DEL PANEL DOCENTE
+/* ============================================================
+   CÓDIGO FINAL DE FIREBASE (GUARDAR Y LEER)
+   ============================================================ */
+
+// 1. Función para leer los datos cuando el profesor pulse el botón
 window.cargarDatosNube = async function() {
   const btn = document.getElementById("btn-nube");
   if (!window.firebaseReady) {
-    alert("Firebase aún se está cargando, espera 2 segundos.");
+    alert("Firebase aún se está cargando, espera un momento.");
     return;
   }
   
@@ -7604,7 +7609,7 @@ window.cargarDatosNube = async function() {
     querySnapshot.forEach((doc) => alumnos.push(doc.data()));
     
     if (!alumnos.length) {
-      alert("No hay datos en la nube todavía.");
+      alert("No hay datos de alumnos en la nube todavía.");
       btn.textContent = "☁️ Descargar resultados de la nube";
       btn.disabled = false;
       return;
@@ -7634,44 +7639,47 @@ window.cargarDatosNube = async function() {
     
   } catch (error) {
     console.error("Error al leer Firebase:", error);
-    alert("Error: " + error.message);
+    alert("Error de conexión: " + error.message);
     btn.textContent = "☁️ Descargar resultados de la nube";
     btn.disabled = false;
   }
 };
 
-// B) GUARDAR AUTOMÁTICAMENTE AL TERMINAR UNA INCIDENCIA
-(function syncFirebaseAuto() {
-  if (typeof PROFILE === "undefined") return;
+// 2. Enganchar el guardado cuando la app esté lista
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    if (typeof PROFILE !== "undefined" && typeof PROFILE.recordIncident === "function") {
+      const originalSave = PROFILE.recordIncident;
 
-  const originalSave = PROFILE.recordIncident;
+      PROFILE.recordIncident = function(session, scoringResult) {
+        const result = originalSave.call(PROFILE, session, scoringResult);
+        const techName = PROFILE.stats().techName;
 
-  PROFILE.recordIncident = function(session, scoringResult) {
-    const result = originalSave.call(PROFILE, session, scoringResult);
+        if (window.firebaseReady && techName && techName !== "Técnico") {
+          const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
+          const dataToSave = {
+            nombre: techName,
+            ultimaActualizacion: new Date().toISOString(),
+            xp: PROFILE.stats().xp,
+            nivel: PROFILE.stats().level,
+            rango: PROFILE.stats().rankName,
+            incidenciasResueltas: PROFILE.stats().resolved,
+            ultimaIncidencia: session.incidentId,
+            puntuacion: scoringResult.final,
+            exito: scoringResult.success
+          };
 
-    const techName = PROFILE.stats().techName;
-    if (window.firebaseReady && techName && techName !== "Técnico") {
-      const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
-      const dataToSave = {
-        nombre: techName,
-        ultimaActualizacion: new Date().toISOString(),
-        xp: PROFILE.stats().xp,
-        nivel: PROFILE.stats().level,
-        rango: PROFILE.stats().rankName,
-        incidenciasResueltas: PROFILE.stats().resolved,
-        ultimaIncidencia: session.incidentId,
-        puntuacion: scoringResult.final,
-        exito: scoringResult.success
+          window.fb_setDoc(docRef, dataToSave, { merge: true })
+            .then(() => console.log("✅ Guardado automático en Firebase:", techName))
+            .catch((e) => console.error("❌ Error Firebase:", e.message));
+        }
+
+        return result;
       };
-
-      window.fb_setDoc(docRef, dataToSave, { merge: true })
-        .then(() => console.log("✅ Guardado en Firebase:", techName))
-        .catch((e) => console.error("❌ Error Firebase:", e.message));
+      console.log("✅ Sistema de guardado automático en Firebase activado.");
     }
-
-    return result;
-  };
-})();
+  }, 1000); // Espera 1 segundo a que todo cargue
+});
      
 </script>
 </body>
