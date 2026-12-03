@@ -6564,10 +6564,13 @@ const UI = (function(){
   /* ---------- Acciones por fase ---------- */
 
      /* ---------- Acciones por fase ---------- */
+   /* ---------- Acciones por fase ---------- */
   function renderPhaseActions(root){
     const s = state.session;
+    if (!s) return;
     const inc = INCIDENTS[s.incidentId];
     const wrap = $('[data-region="phase-actions"]', root);
+    if (!wrap) return;
     wrap.innerHTML = "";
 
     if (s.phase === "identify"){
@@ -6592,7 +6595,6 @@ const UI = (function(){
         const causeId = $('[data-region="fix-cause"]').value;
         const repairId = $('[data-region="fix-repair"]').value;
         
-        // Validación: si están vacíos, no avanza
         if (!causeId || !repairId) {
           toast("Faltan datos", "Debes seleccionar una causa raíz y una reparación.", "warn");
           return;
@@ -6613,7 +6615,7 @@ const UI = (function(){
       }}));
     } 
     else if (s.phase === "verify"){
-      /* La verificación se lanza desde la lista de pruebas */
+      // Se maneja en la vista
     } 
     else if (s.phase === "document"){
       wrap.appendChild(el("button", { class:"btn btn-ghost", text:"Imprimir informe", onclick: () => REPORTS.print() }));
@@ -7448,85 +7450,87 @@ window.__renderEditor = renderEditorView;
 /* ============================================================
    PANEL DOCENTE — LECTURA DESDE FIREBASE (v3)
    ============================================================ */
+
+     /* ============================================================
+   PANEL DOCENTE — LECTURA DESDE FIREBASE (v4 - Infalible)
+   ============================================================ */
 (function panelDocenteNube() {
+  // Enganchamos la función de navegación de la app para detectar cuando vamos al panel
+  const originalGoto = UI.goto;
   
-  // Escuchamos el clic en el menú
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest('[data-view="teacher"]');
-    if (!btn) return;
+  UI.goto = function(view, opts) {
+    originalGoto.call(UI, view, opts); // Ejecuta la navegación normal
+    
+    if (view === "teacher") {
+      // Esperamos 100ms a que la vista se pinte
+      setTimeout(() => {
+        const root = document.querySelector('[data-region="teacher-participants"]');
+        if (!root || document.getElementById("btn-nube")) return;
 
-    // Le damos un poco de tiempo a la app para que pinte la vista de "Panel docente"
-    setTimeout(() => {
-      const root = document.querySelector('[data-region="teacher-participants"]');
-      if (!root) return;
-
-      // Si el botón ya está puesto, no lo duplicamos
-      if (document.getElementById("btn-nube")) return;
-
-      const contenedor = document.createElement("div");
-      contenedor.style.marginBottom = "20px";
-      
-      const boton = document.createElement("button");
-      boton.id = "btn-nube";
-      boton.className = "btn btn-primary btn-sm";
-      boton.innerHTML = "☁️ Descargar resultados de la nube";
-      contenedor.appendChild(boton);
-      
-      // Insertar el botón justo antes de la tabla
-      root.parentNode.insertBefore(contenedor, root);
-
-      // Lógica del botón
-      boton.onclick = async () => {
-        if (!window.firebaseReady) return alert("Firebase aún se está cargando, espera un momento.");
+        const contenedor = document.createElement("div");
+        contenedor.style.marginBottom = "20px";
         
-        boton.textContent = "Descargando...";
-        boton.disabled = true;
+        const boton = document.createElement("button");
+        boton.id = "btn-nube";
+        boton.className = "btn btn-primary btn-sm";
+        boton.innerHTML = "☁️ Descargar resultados de la nube";
+        contenedor.appendChild(boton);
+        
+        root.parentNode.insertBefore(contenedor, root);
 
-        try {
-          const querySnapshot = await window.fbGetDocs(window.fbCollection(window.firebaseDB, "alumnos"));
-          const alumnos = [];
-          querySnapshot.forEach((doc) => alumnos.push(doc.data()));
+        boton.onclick = async () => {
+          if (!window.firebaseReady) return alert("Firebase aún se está cargando, espera un momento.");
           
-          if (!alumnos.length) {
-            alert("No hay datos en la nube todavía.");
+          boton.textContent = "Descargando...";
+          boton.disabled = true;
+
+          try {
+            const querySnapshot = await window.fbGetDocs(window.fbCollection(window.firebaseDB, "alumnos"));
+            const alumnos = [];
+            querySnapshot.forEach((doc) => alumnos.push(doc.data()));
+            
+            if (!alumnos.length) {
+              alert("No hay datos en la nube todavía.");
+              boton.textContent = "☁️ Descargar resultados de la nube";
+              boton.disabled = false;
+              return;
+            }
+
+            alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
+
+            let html = `<table class="table mt-3" style="background:var(--bg-panel); border-radius:8px;">
+              <thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Última vez</th></tr></thead><tbody>`;
+              
+            alumnos.forEach(a => {
+              const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
+              html += `<tr>
+                <td class="fw-600">${a.nombre || "Sin nombre"}</td>
+                <td>${a.nivel || 1} <span class="text-mute text-sm">(${a.rango || "Técnico"})</span></td>
+                <td class="text-mono">${a.xp || 0}</td>
+                <td>${a.incidenciasResueltas || 0}</td>
+                <td class="text-mute text-sm">${fecha}</td>
+              </tr>`;
+            });
+            html += `</tbody></table>`;
+            
+            root.innerHTML = html;
+            boton.textContent = "✅ Datos actualizados";
+            boton.className = "btn btn-success btn-sm";
+            boton.disabled = false;
+            
+          } catch (error) {
+            console.error("Error al leer Firebase:", error);
+            alert("Error de conexión con la base de datos.");
             boton.textContent = "☁️ Descargar resultados de la nube";
             boton.disabled = false;
-            return;
           }
+        };
+      }, 150);
+    }
+  };
+})();
 
-          // Ordenar por XP
-          alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
-
-          let html = `<table class="table mt-3" style="background:var(--bg-panel); border-radius:8px;">
-            <thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Última vez</th></tr></thead><tbody>`;
-            
-          alumnos.forEach(a => {
-            const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
-            html += `<tr>
-              <td class="fw-600">${a.nombre || "Sin nombre"}</td>
-              <td>${a.nivel || 1} <span class="text-mute text-sm">(${a.rango || "Técnico"})</span></td>
-              <td class="text-mono">${a.xp || 0}</td>
-              <td>${a.incidenciasResueltas || 0}</td>
-              <td class="text-mute text-sm">${fecha}</td>
-            </tr>`;
-          });
-          html += `</tbody></table>`;
-          
-          root.innerHTML = html;
-          boton.textContent = "✅ Datos actualizados";
-          boton.className = "btn btn-success btn-sm";
-          boton.disabled = false;
-          
-        } catch (error) {
-          console.error("Error al leer Firebase:", error);
-          alert("Error de conexión con la base de datos.");
-          boton.textContent = "☁️ Descargar resultados de la nube";
-          boton.disabled = false;
-        }
-      };
-    }, 300); // 300ms de margen para que la vista se pinte
-  });
-})();     
+     
 </script>
 </body>
 </html>
