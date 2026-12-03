@@ -6483,13 +6483,26 @@ const UI = (function(){
     inc.hypotheses.filter(h=>!h.correct).forEach(h => {
       causeOptions.push({ id: "wrong-" + h.id, text: h.text });
     });
-    causeOptions.forEach(c => causeSel.appendChild(el("option", { value:c.id, text:c.text })));
+   
+ /*  causeOptions.forEach(c => causeSel.appendChild(el("option", { value:c.id, text:c.text })));
     if (s.chosenRootCauseId) causeSel.value = s.chosenRootCauseId;
 
     const repairSel = $('[data-region="fix-repair"]', root);
     repairSel.innerHTML = "";
     inc.repairs.forEach(r => repairSel.appendChild(el("option", { value:r.id, text:r.text })));
-    if (s.chosenRepairId) repairSel.value = s.chosenRepairId;
+    if (s.chosenRepairId) repairSel.value = s.chosenRepairId;*/
+
+        // Añadimos una opción "vacía" por defecto
+    causeSel.appendChild(el("option", { value:"", text:"--- Selecciona la causa raíz ---", disabled: true }));
+    causeOptions.forEach(c => causeSel.appendChild(el("option", { value:c.id, text:c.text })));
+    causeSel.value = s.chosenRootCauseId || "";
+
+    const repairSel = $('[data-region="fix-repair"]', root);
+    repairSel.innerHTML = "";
+    repairSel.appendChild(el("option", { value:"", text:"--- Selecciona la reparación ---", disabled: true }));
+    inc.repairs.forEach(r => repairSel.appendChild(el("option", { value:r.id, text:r.text })));
+    repairSel.value = s.chosenRepairId || ""; 
+     
 
     const just = $('[data-region="fix-justify"]', root);
     just.value = s.justification || "";
@@ -6551,7 +6564,12 @@ const UI = (function(){
     if (s.phase === "identify"){
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Continuar a hipótesis", onclick: () => advance("hypothesise") }));
     } else if (s.phase === "hypothesise"){
-      wrap.appendChild(el("button", { class:"btn btn-ghost", text:"Volver", onclick: () => { /* no-op */ } }));
+      //wrap.appendChild(el("button", { class:"btn btn-ghost", text:"Volver", onclick: () => { /* no-op */ } }));
+             wrap.appendChild(el("button", { class:"btn btn-ghost", text:"Volver", onclick: () => {
+        s.phase = "identify";
+        SESSION.save(s);
+        renderIncident($("#view-root"));
+      }}));
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Ir a investigación", onclick: () => advance("test") }));
     } else if (s.phase === "test"){
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Ir a reparación", onclick: () => {
@@ -6566,6 +6584,12 @@ const UI = (function(){
         const r = ENGINE.submitFix(s, causeId, repairId, just);
         SESSION.save(s);
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
+
+           if (!causeId || !repairId) {
+          toast("Faltan datos", "Debes seleccionar una causa raíz y una reparación.", "warn");
+          return;
+        }
+         
         if (r.diagOk && r.repairOk){
           advance("verify");
         } else {
