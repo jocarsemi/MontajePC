@@ -751,7 +751,7 @@ img{max-width:100%}
    <!-- Firebase SDK modular vía CDN -->
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-  import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+  import { getFirestore, doc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
   // REEMPLAZA ESTO CON TU firebaseConfig DEL PASO 1
   const firebaseConfig = {
@@ -771,16 +771,18 @@ img{max-width:100%}
 };
 
   // Inicializar Firebase
-  const app = initializeApp(firebaseConfig);
+   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
 
-  // Exponer la base de datos globalmente para usarla en el resto de tu script
+  // Exponer TODO globalmente para que el script principal lo vea
+  window.fbDoc = doc;
+  window.fbSetDoc = setDoc;
+  window.fbCollection = collection;
+  window.fbGetDocs = getDocs;
   window.firebaseDB = db;
-  window.firebaseDoc = doc;
-  window.firebaseSetDoc = setDoc;
-  window.firebaseGetDoc = getDoc;
+  window.firebaseReady = true;
   
-  console.log("Firebase conectado correctamente.");
+  console.log("✅ Firebase inicializado y listo.");
 </script>
    
 </head>
@@ -7394,25 +7396,23 @@ window.__renderEditor = renderEditorView;
 })();renderPhaseActions
 
 /* ============================================================
-   SINCRONIZACIÓN FINAL CON FIREBASE
+   SINCRONIZACIÓN FINAL CON FIREBASE (v2 - Espera activa)
    ============================================================ */
 (function syncFirebaseAlFinal() {
-  // Guardamos la función original (la que guarda en LocalStorage)
   const originalSave = PROFILE.recordIncident;
 
-  // La reemplazamos por una nueva que hace lo mismo + guarda en Firebase
   PROFILE.recordIncident = function(session, scoringResult) {
-    // 1. Guardar en LocalStorage
     const result = originalSave.call(PROFILE, session, scoringResult);
 
-    // 2. Intentar guardar en Firebase
-    try {
+    // Esperamos hasta 5 segundos a que Firebase esté listo
+    let intentos = 0;
+    const interval = setInterval(() => {
+      intentos++;
       const techName = PROFILE.stats().techName;
       
-      if (techName && techName !== "Técnico" && window.firebaseDB) {
-        const db = window.firebaseDB;
-        const docRef = window.firebaseDoc(db, "alumnos", techName);
-        
+      if (window.firebaseReady && techName && techName !== "Técnico") {
+        clearInterval(interval);
+        const docRef = window.fbDoc(window.firebaseDB, "alumnos", techName);
         const dataToSave = {
           nombre: techName,
           ultimaActualizacion: new Date().toISOString(),
@@ -7426,105 +7426,79 @@ window.__renderEditor = renderEditorView;
           exito: scoringResult.success
         };
 
-        window.firebaseSetDoc(docRef, dataToSave, { merge: true })
+        window.fbSetDoc(docRef, dataToSave, { merge: true })
           .then(() => console.log("✅ Guardado en Firebase:", techName))
           .catch((e) => console.error("❌ Error Firebase:", e.message));
+      } else if (intentos > 50) {
+        clearInterval(interval);
+        console.warn("Firebase no cargó a tiempo o el nombre es 'Técnico'.");
       }
-    } catch (error) {
-      console.warn("No se pudo conectar con Firebase:", error);
-    }
-renderPhaseActions
+    }, 100);
+
     return result;
   };
-  
-  console.log("🚀 Sincronización con Firebase activada al final del script.");
 })();
+  
+
 
 
 /* ============================================================
    PANEL DOCENTE — LECTURA DESDE FIREBASE (v2 Definitiva)
    ============================================================ */
+/* ============================================================
+   PANEL DOCENTE — LECTURA DESDE FIREBASE (v3)
+   ============================================================ */
 (function panelDocenteNube() {
   
-  // 1. Inyectamos la función de lectura desde los servidores de Google
-  const scriptRead = document.createElement('script');
-  scriptRead.type = 'module';
-  scriptRead.innerHTML = `
-    import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-    window.descargarAlumnosFirebase = async function() {
-      const db = getFirestore();
-      const querySnapshot = await getDocs(collection(db, "alumnos"));
-      const alumnos = [];
-      querySnapshot.forEach((doc) => {
-        alumnos.push(doc.data());
-      });
-      return alumnos;
-    };
-  `;
-  document.head.appendChild(scriptRead);
-
-  // 2. Escuchamos cuando se hace clic en el menú "Panel docente"
-  document.addEventListener("click", async (e) => {
+  // Escuchamos el clic en el menú
+  document.addEventListener("click", (e) => {
     const btn = e.target.closest('[data-view="teacher"]');
     if (!btn) return;
 
-    // Esperamos un momento a que la vista se pinte
-    setTimeout(async () => {
+    // Le damos un poco de tiempo a la app para que pinte la vista de "Panel docente"
+    setTimeout(() => {
       const root = document.querySelector('[data-region="teacher-participants"]');
       if (!root) return;
 
-      // Si ya hemos puesto el botón antes, no lo duplicamos
-      if (root.previousElementSibling && root.previousElementSibling.id === "contenedor-nube") return;
+      // Si el botón ya está puesto, no lo duplicamos
+      if (document.getElementById("btn-nube")) return;
 
-      // 3. Creamos el contenedor con el botón
       const contenedor = document.createElement("div");
-      contenedor.id = "contenedor-nube";
       contenedor.style.marginBottom = "20px";
       
       const boton = document.createElement("button");
+      boton.id = "btn-nube";
       boton.className = "btn btn-primary btn-sm";
       boton.innerHTML = "☁️ Descargar resultados de la nube";
-      
       contenedor.appendChild(boton);
+      
+      // Insertar el botón justo antes de la tabla
       root.parentNode.insertBefore(contenedor, root);
 
-      // 4. Lógica del botón
+      // Lógica del botón
       boton.onclick = async () => {
-        boton.textContent = "Cargando datos...";
+        if (!window.firebaseReady) return alert("Firebase aún se está cargando, espera un momento.");
+        
+        boton.textContent = "Descargando...";
         boton.disabled = true;
 
         try {
-          if (typeof window.descargarAlumnosFirebase !== "function") {
-            alert("Espera un par de segundos, Firebase aún se está inicializando.");
-            boton.textContent = "☁️ Descargar resultados de la nube";
-            boton.disabled = false;
-            return;
-          }
-
-          const alumnos = await window.descargarAlumnosFirebase();
+          const querySnapshot = await window.fbGetDocs(window.fbCollection(window.firebaseDB, "alumnos"));
+          const alumnos = [];
+          querySnapshot.forEach((doc) => alumnos.push(doc.data()));
           
           if (!alumnos.length) {
-            alert("No hay datos de alumnos en la nube todavía.");
+            alert("No hay datos en la nube todavía.");
             boton.textContent = "☁️ Descargar resultados de la nube";
             boton.disabled = false;
             return;
           }
 
-          // Ordenamos por XP (de mayor a menor)
+          // Ordenar por XP
           alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
 
-          // Generamos la tabla HTML
           let html = `<table class="table mt-3" style="background:var(--bg-panel); border-radius:8px;">
-            <thead>
-              <tr>
-                <th>Alumno</th>
-                <th>Nivel</th>
-                <th>XP</th>
-                <th>Resueltas</th>
-                <th>Última conexión</th>
-              </tr>
-            </thead>
-            <tbody>`;
+            <thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Última vez</th></tr></thead><tbody>`;
             
           alumnos.forEach(a => {
             const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
@@ -7536,26 +7510,23 @@ renderPhaseActions
               <td class="text-mute text-sm">${fecha}</td>
             </tr>`;
           });
-          
           html += `</tbody></table>`;
           
-          // Reemplazamos la tabla local por la de la nube
           root.innerHTML = html;
-          boton.textContent = "✅ Datos actualizados desde la nube";
+          boton.textContent = "✅ Datos actualizados";
           boton.className = "btn btn-success btn-sm";
           boton.disabled = false;
           
         } catch (error) {
           console.error("Error al leer Firebase:", error);
-          alert("Hubo un error al conectar con la base de datos.");
+          alert("Error de conexión con la base de datos.");
           boton.textContent = "☁️ Descargar resultados de la nube";
           boton.disabled = false;
         }
       };
-    }, 100);
+    }, 300); // 300ms de margen para que la vista se pinte
   });
 })();     
-     
 </script>
 </body>
 </html>
