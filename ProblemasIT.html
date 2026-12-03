@@ -5592,19 +5592,24 @@ const UI = (function(){
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (paths[name]||"") + '</svg>';
   }
 
-  function badgeCard(b, small){
-    return el("div", {
-      class: "panel",
-      style: small ? "padding:12px;text-align:center" : "padding:16px;text-align:center;" + (b.owned ? "" : "opacity:.45")
-    }, [
+   function badgeCard(b, small){
+    const children = [
       el("div", {
         class: "text-2xl",
         html: badgeIcon(b.icon),
         style: "color:" + (b.owned ? "var(--accent-3)" : "var(--text-mute)") + ";margin-bottom:6px"
       }),
-      el("div", { class:"fw-600 text-sm", text:b.name }),
-      small ? null : el("div", { class:"text-sm text-mute mt-1", text:b.desc })
-    ]);
+      el("div", { class:"fw-600 text-sm", text:b.name })
+    ];
+    
+    if (!small) {
+      children.push(el("div", { class:"text-sm text-mute mt-1", text:b.desc }));
+    }
+
+    return el("div", {
+      class: "panel",
+      style: small ? "padding:12px;text-align:center" : "padding:16px;text-align:center;" + (b.owned ? "" : "opacity:.45")
+    }, children);
   }
 
   function badgeIcon(name){
@@ -7578,6 +7583,10 @@ window.__renderEditor = renderEditorView;
    LÓGICA DE FIREBASE DEFINITIVA
    ============================================================ */
 
+/* ============================================================
+   LÓGICA DE FIREBASE DEFINITIVA
+   ============================================================ */
+
 // A) FUNCIÓN PARA EL BOTÓN DEL PANEL DOCENTE
 window.cargarDatosNube = async function() {
   const btn = document.getElementById("btn-nube");
@@ -7633,16 +7642,13 @@ window.cargarDatosNube = async function() {
 
 // B) GUARDAR AUTOMÁTICAMENTE AL TERMINAR UNA INCIDENCIA
 (function syncFirebaseAuto() {
-  // Esperamos a que PROFILE esté definido
   if (typeof PROFILE === "undefined") return;
 
   const originalSave = PROFILE.recordIncident;
 
   PROFILE.recordIncident = function(session, scoringResult) {
-    // 1. Guardado local normal
     const result = originalSave.call(PROFILE, session, scoringResult);
 
-    // 2. Guardado en la nube
     const techName = PROFILE.stats().techName;
     if (window.firebaseReady && techName && techName !== "Técnico") {
       const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
