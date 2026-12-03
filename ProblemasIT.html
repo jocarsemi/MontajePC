@@ -749,41 +749,38 @@ img{max-width:100%}
 </style>
    
    <!-- Firebase SDK modular vía CDN -->
+
+  // REEMPLAZA ESTO CON TU firebaseConfig DEL PASO 1
+
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
   import { getFirestore, doc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-  // REEMPLAZA ESTO CON TU firebaseConfig DEL PASO 1
+  // PON AQUÍ TUS DATOS REALES DE FIREBASE
   const firebaseConfig = {
-
   apiKey: "AIzaSyBC1O_Tr4mCMXy2gbb_9wvdkDgMt5oy01Q",
-
   authDomain: "it-support-challenge.firebaseapp.com",
-
   projectId: "it-support-challenge",
-
   storageBucket: "it-support-challenge.firebasestorage.app",
-
   messagingSenderId: "29630407256",
-
   appId: "1:29630407256:web:78f834ef075d3cc9a2602d"
-
 };
 
-  // Inicializar Firebase
-   const app = initializeApp(firebaseConfig);
+  const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
 
-  // Exponer TODO globalmente para que el script principal lo vea
-  window.fbDoc = doc;
-  window.fbSetDoc = setDoc;
-  window.fbCollection = collection;
-  window.fbGetDocs = getDocs;
-  window.firebaseDB = db;
-  window.firebaseReady = true;
+  // Guardamos TODO en window para que el resto de la app lo use
+  window.fb_doc = doc;
+  window.fb_setDoc = setDoc;
+  window.fb_collection = collection;
+  window.fb_getDocs = getDocs;
+  window.fb_db = db;
   
-  console.log("✅ Firebase inicializado y listo.");
+  // Damos luz verde a la app
+  window.firebaseReady = true;
+  console.log("✅ Firebase conectado y listo para usarse.");
 </script>
+
    
 </head>
 <body>
@@ -7577,16 +7574,23 @@ window.__renderEditor = renderEditorView;
 /* ============================================================
    LÓGICA DE FIREBASE (GUARDAR Y LEER)
    ============================================================ */
+/* ============================================================
+   LÓGICA DE FIREBASE DEFINITIVA
+   ============================================================ */
 
-// 1. FUNCIÓN PARA EL BOTÓN DE DESCARGA (La llama el botón del HTML)
+// A) FUNCIÓN PARA EL BOTÓN DEL PANEL DOCENTE
 window.cargarDatosNube = async function() {
-  if (!window.firebaseReady) return alert("Firebase aún se está cargando, espera 2 segundos.");
   const btn = document.getElementById("btn-nube");
+  if (!window.firebaseReady) {
+    alert("Firebase aún se está cargando, espera 2 segundos.");
+    return;
+  }
+  
   btn.textContent = "Descargando...";
   btn.disabled = true;
 
   try {
-    const querySnapshot = await window.fbGetDocs(window.fbCollection(window.firebaseDB, "alumnos"));
+    const querySnapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, "alumnos"));
     const alumnos = [];
     querySnapshot.forEach((doc) => alumnos.push(doc.data()));
     
@@ -7621,51 +7625,47 @@ window.cargarDatosNube = async function() {
     
   } catch (error) {
     console.error("Error al leer Firebase:", error);
-    alert("Error de conexión: " + error.message);
+    alert("Error: " + error.message);
     btn.textContent = "☁️ Descargar resultados de la nube";
     btn.disabled = false;
   }
 };
 
-// 2. GUARDAR AUTOMÁTICAMENTE AL TERMINAR UNA INCIDENCIA
+// B) GUARDAR AUTOMÁTICAMENTE AL TERMINAR UNA INCIDENCIA
 (function syncFirebaseAuto() {
+  // Esperamos a que PROFILE esté definido
+  if (typeof PROFILE === "undefined") return;
+
   const originalSave = PROFILE.recordIncident;
 
   PROFILE.recordIncident = function(session, scoringResult) {
+    // 1. Guardado local normal
     const result = originalSave.call(PROFILE, session, scoringResult);
 
-    let intentos = 0;
-    const interval = setInterval(() => {
-      intentos++;
-      const techName = PROFILE.stats().techName;
-      
-      if (window.firebaseReady && techName && techName !== "Técnico") {
-        clearInterval(interval);
-        const docRef = window.fbDoc(window.firebaseDB, "alumnos", techName);
-        const dataToSave = {
-          nombre: techName,
-          ultimaActualizacion: new Date().toISOString(),
-          xp: PROFILE.stats().xp,
-          nivel: PROFILE.stats().level,
-          rango: PROFILE.stats().rankName,
-          incidenciasResueltas: PROFILE.stats().resolved,
-          historialReciente: PROFILE.stats().history.slice(0, 5),
-          ultimaIncidencia: session.incidentId,
-          puntuacion: scoringResult.final,
-          exito: scoringResult.success
-        };
+    // 2. Guardado en la nube
+    const techName = PROFILE.stats().techName;
+    if (window.firebaseReady && techName && techName !== "Técnico") {
+      const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
+      const dataToSave = {
+        nombre: techName,
+        ultimaActualizacion: new Date().toISOString(),
+        xp: PROFILE.stats().xp,
+        nivel: PROFILE.stats().level,
+        rango: PROFILE.stats().rankName,
+        incidenciasResueltas: PROFILE.stats().resolved,
+        ultimaIncidencia: session.incidentId,
+        puntuacion: scoringResult.final,
+        exito: scoringResult.success
+      };
 
-        window.fbSetDoc(docRef, dataToSave, { merge: true })
-          .then(() => console.log("✅ Guardado en Firebase:", techName))
-          .catch((e) => console.error("❌ Error Firebase:", e.message));
-      } else if (intentos > 50) {
-        clearInterval(interval);
-      }
-    }, 100);
+      window.fb_setDoc(docRef, dataToSave, { merge: true })
+        .then(() => console.log("✅ Guardado en Firebase:", techName))
+        .catch((e) => console.error("❌ Error Firebase:", e.message));
+    }
 
     return result;
   };
-})();     
+})();
      
 </script>
 </body>
