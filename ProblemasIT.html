@@ -1256,8 +1256,8 @@ img{max-width:100%}
         <h1 class="view-title">Panel docente</h1>
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
-      <button class="btn btn-subtle btn-sm" data-action="export-csv">Exportar CSV</button>
-      <button class="btn btn-primary" id="btn-nube" onclick="cargarDatosNube()">☁️ Descargar resultados de la nube</button>
+      <!-- BOTÓN CORREGIDO -->
+      <button class="btn btn-primary" id="btn-nube">☁️ Descargar resultados (Nube)</button>
     </div>
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
     <div class="grid grid-2">
@@ -7576,6 +7576,91 @@ window.__renderEditor = renderEditorView;
 })();
 
 
+/* ============================================================
+   BOTÓN DEL PANEL DOCENTE (Descarga CSV y Tabla)
+   ============================================================ */
+document.addEventListener("DOMContentLoaded", () => {
+  // Usamos un intervalo para asegurarnos de que el botón ya existe en el HTML
+  setInterval(() => {
+    const btn = document.getElementById("btn-nube");
+    
+    // Si el botón existe y no tiene la función asignada todavía, se la ponemos
+    if (btn && !btn.onclick) {
+      btn.onclick = async function() {
+        if (!window.firebaseReady) {
+          alert("Firebase aún se está cargando, espera 2 segundos.");
+          return;
+        }
+        
+        btn.textContent = "Descargando...";
+        btn.disabled = true;
+
+        try {
+          const querySnapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, "alumnos"));
+          const alumnos = [];
+          querySnapshot.forEach((doc) => alumnos.push(doc.data()));
+          
+          if (!alumnos.length) {
+            alert("No hay datos en la nube todavía.");
+            btn.textContent = "☁️ Descargar resultados (Nube)";
+            btn.disabled = false;
+            return;
+          }
+
+          // 1. Ordenar por XP
+          alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
+
+          // 2. Generar el CSV para descargar en Excel
+          let csv = "Nombre,Nivel,Rango,XP,Resueltas,Última Vez\n";
+          alumnos.forEach(a => {
+            const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
+            csv += `"${a.nombre||''}",${a.nivel||1},"${a.rango||''}",${a.xp||0},${a.incidenciasResueltas||0},"${fecha}"\n`;
+          });
+          
+          // Descargar el archivo CSV
+          const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csv], { type: 'text/csv;charset=utf-8;' }); // BOM para que Excel lea tildes
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "resultados_alumnos.csv";
+          a.click();
+          URL.revokeObjectURL(url);
+
+          // 3. Mostrar la tabla en pantalla
+          let html = `<table class="table mt-3" style="background:var(--bg-panel); border-radius:8px;">
+            <thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Última vez</th></tr></thead><tbody>`;
+            
+          alumnos.forEach(a => {
+            const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
+            html += `<tr>
+              <td class="fw-600">${a.nombre || "Sin nombre"}</td>
+              <td>${a.nivel || 1} <span class="text-mute text-sm">(${a.rango || "Técnico"})</span></td>
+              <td class="text-mono">${a.xp || 0}</td>
+              <td>${a.incidenciasResueltas || 0}</td>
+              <td class="text-mute text-sm">${fecha}</td>
+            </tr>`;
+          });
+          html += `</tbody></table>`;
+          
+          const root = document.querySelector('[data-region="teacher-participants"]');
+          if (root) root.innerHTML = html;
+          
+          btn.textContent = "✅ Datos actualizados (Descargado)";
+          btn.className = "btn btn-success";
+          btn.disabled = false;
+          
+        } catch (error) {
+          console.error("Error al leer Firebase:", error);
+          alert("Error de conexión: " + error.message);
+          btn.textContent = "☁️ Descargar resultados (Nube)";
+          btn.disabled = false;
+        }
+      };
+    }
+  }, 500); // Revisa cada medio segundo si el botón ya cargó en la pantalla
+});
+
+     
 /* ============================================================
    LÓGICA DE FIREBASE (GUARDAR Y LEER)
    ============================================================ */
