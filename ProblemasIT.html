@@ -1257,7 +1257,51 @@ img{max-width:100%}
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
       <!-- BOTÓN CORREGIDO -->
-     <button class="btn btn-primary" id="btn-nube" onclick="descargarDatosNube()">☁️ Descargar resultados (Nube)</button>
+     <button class="btn btn-primary" id="btn-nube" onclick="
+  const btn = this;
+  btn.textContent = 'Descargando...';
+  btn.disabled = true;
+  
+  if (!window.firebaseReady) {
+    alert('Firebase aún se está cargando');
+    btn.textContent = '☁️ Descargar resultados (Nube)';
+    btn.disabled = false;
+    return;
+  }
+  
+  import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js').then(async (m) => {
+    const snapshot = await m.getDocs(m.collection(window.fb_db, 'alumnos'));
+    const alumnos = [];
+    snapshot.forEach(d => alumnos.push(d.data()));
+    
+    if (!alumnos.length) {
+      alert('No hay datos en la nube'); 
+      btn.textContent = '☁️ Descargar resultados (Nube)';
+      btn.disabled = false;
+      return;
+    }
+    
+    alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
+    
+    let html = `&lt;table class='table mt-3' style='background:var(--bg-panel);'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Alumno&lt;/th&gt;&lt;th&gt;Nivel&lt;/th&gt;&lt;th&gt;XP&lt;/th&gt;&lt;th&gt;Resueltas&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
+    alumnos.forEach(a => {
+      html += `&lt;tr&gt;&lt;td class='fw-600'&gt;${a.nombre}&lt;/td&gt;&lt;td&gt;${a.nivel} (${a.rango})&lt;/td&gt;&lt;td&gt;${a.xp}&lt;/td&gt;&lt;td&gt;${a.incidenciasResueltas}&lt;/td&gt;&lt;/tr&gt;`;
+    });
+    html += `&lt;/tbody&gt;&lt;/table&gt;`;
+    
+    const root = document.querySelector('[data-region=&quot;teacher-participants&quot;]');
+    if (root) root.innerHTML = html;
+    btn.textContent = '✅ Datos descargados';
+    btn.className = 'btn btn-success';
+    btn.disabled = false;
+  }).catch(e => {
+    alert('Error: ' + e.message);
+    btn.textContent = '☁️ Descargar resultados (Nube)';
+    btn.disabled = false;
+  });
+">☁️ Descargar resultados (Nube)</button>
+
+       
     </div>
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
     <div class="grid grid-2">
@@ -7701,7 +7745,7 @@ document.addEventListener("DOMContentLoaded", () => {
    ============================================================ */
 
 // 1. Función para leer los datos cuando el profesor pulse el botón
-window.cargarDatosNube = async function() {
+/*window.cargarDatosNube = async function() {
   const btn = document.getElementById("btn-nube");
   if (!window.firebaseReady) {
     alert("Firebase aún se está cargando, espera un momento.");
@@ -7751,7 +7795,7 @@ window.cargarDatosNube = async function() {
     btn.textContent = "☁️ Descargar resultados de la nube";
     btn.disabled = false;
   }
-};
+};*/
 
 // 2. Enganchar el guardado cuando la app esté lista
 window.addEventListener('load', () => {
@@ -7789,7 +7833,7 @@ window.addEventListener('load', () => {
   }, 1000); // Espera 1 segundo a que todo cargue
 });
 
-window.descargarDatosNube = async function() {
+/*window.descargarDatosNube = async function() {
   const btn = document.getElementById("btn-nube");
   if (!window.firebaseReady) {
     alert("Firebase aún se está cargando, espera un momento.");
@@ -7855,7 +7899,7 @@ window.descargarDatosNube = async function() {
     btn.textContent = "☁️ Descargar resultados (Nube)";
     btn.disabled = false;
   }
-};
+};*/
      
 </script>
 </body>
