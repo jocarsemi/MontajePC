@@ -1257,7 +1257,7 @@ img{max-width:100%}
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
       <!-- BOTÓN CORREGIDO -->
-  <button class="btn btn-primary" id="btn-nube" onclick="
+ <button class="btn btn-primary" id="btn-nube" onclick="
   const btn = this;
   btn.textContent = 'Descargando...';
   btn.disabled = true;
@@ -1311,7 +1311,7 @@ img{max-width:100%}
     const errRoot = document.querySelector('[data-region=&quot;teacher-errors&quot;]');
     if (errRoot) errRoot.innerHTML = errHtml;
 
-    // 3. Tabla de Historial (¡AQUÍ ESTÁ LO NUEVO!)
+    // 3. Tabla de Historial
     let todasLasIncidencias = [];
     alumnos.forEach(a => {
       if (a.historialReciente && Array.isArray(a.historialReciente)) {
@@ -1336,7 +1336,7 @@ img{max-width:100%}
       histHtml += `&lt;tr&gt;&lt;td colspan='5' class='text-mute'&gt;No hay historial registrado&lt;/td&gt;&lt;/tr&gt;`;
     } else {
       todasLasIncidencias.slice(0, 50).forEach(h => {
-        const fechaStr = h.fecha ? new Date(h.fecha).toLocaleString() : "-";
+        const fechaStr = h.fecha ? new Date(h.fecha).toLocaleString() : '-';
         const estadoBadge = h.exito 
           ? `&lt;span class='chip ok'&gt;Resuelta&lt;/span&gt;` 
           : `&lt;span class='chip danger'&gt;Fallida&lt;/span&gt;`;
@@ -1354,7 +1354,6 @@ img{max-width:100%}
 
     const histRoot = document.querySelector('[data-region=&quot;teacher-history&quot;]');
     if (histRoot) histRoot.innerHTML = histHtml;
-    // FIN DE LA TABLA HISTORIAL
 
     btn.textContent = '✅ Datos descargados';
     btn.className = 'btn btn-success';
@@ -1365,7 +1364,7 @@ img{max-width:100%}
     btn.disabled = false;
   });
 ">☁️ Descargar resultados (Nube)</button>
- </div>
+    </div>
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
     
     <div class="grid grid-2">
