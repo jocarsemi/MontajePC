@@ -7529,15 +7529,21 @@ window.__renderEditor = renderEditorView;
   PROFILE.recordIncident = function(session, scoringResult) {
     const result = originalSave.call(PROFILE, session, scoringResult);
 
-    // Esperamos hasta 5 segundos a que Firebase esté listo
     let intentos = 0;
     const interval = setInterval(() => {
       intentos++;
       const techName = PROFILE.stats().techName;
       
-    /*  if (window.firebaseReady && techName && techName !== "Técnico") {
+      if (window.firebaseReady && techName && techName !== "Técnico") {
         clearInterval(interval);
-        const docRef = window.fbDoc(window.firebaseDB, "alumnos", techName);
+        
+        // Calculamos los errores para enviarlos a la nube
+        const errores = {};
+        PROFILE.stats().history.filter(h => !h.success).forEach(h => {
+          errores[h.category] = (errores[h.category] || 0) + 1;
+        });
+
+        const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
         const dataToSave = {
           nombre: techName,
           ultimaActualizacion: new Date().toISOString(),
@@ -7548,41 +7554,14 @@ window.__renderEditor = renderEditorView;
           historialReciente: PROFILE.stats().history.slice(0, 5),
           ultimaIncidencia: session.incidentId,
           puntuacion: scoringResult.final,
-          exito: scoringResult.success
+          exito: scoringResult.success,
+          erroresPorCategoria: errores
         };
-*/
 
-           // --- NUEVO GUARDADO EN FIREBASE ---
-    const techName = PROFILE.stats().techName;
-    if (window.firebaseReady && techName && techName !== "Técnico") {
-      
-      // Calculamos los errores para enviarlos a la nube
-      const errores = {};
-      PROFILE.stats().history.filter(h => !h.success).forEach(h => {
-        errores[h.category] = (errores[h.category] || 0) + 1;
-      });
-
-      const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
-      const dataToSave = {
-        nombre: techName,
-        ultimaActualizacion: new Date().toISOString(),
-        xp: PROFILE.stats().xp,
-        nivel: PROFILE.stats().level,
-        rango: PROFILE.stats().rankName,
-        incidenciasResueltas: PROFILE.stats().resolved,
-        historialReciente: PROFILE.stats().history.slice(0, 5),
-        ultimaIncidencia: session.incidentId,
-        puntuacion: scoringResult.final,
-        exito: scoringResult.success,
-        erroresPorCategoria: errores
-      };
-
- 
-    // ----------------------------------
-       
-        window.fbSetDoc(docRef, dataToSave, { merge: true })
+        window.fb_setDoc(docRef, dataToSave, { merge: true })
           .then(() => console.log("✅ Guardado en Firebase:", techName))
           .catch((e) => console.error("❌ Error Firebase:", e.message));
+          
       } else if (intentos > 50) {
         clearInterval(interval);
         console.warn("Firebase no cargó a tiempo o el nombre es 'Técnico'.");
