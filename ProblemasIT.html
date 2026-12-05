@@ -1257,16 +1257,13 @@ img{max-width:100%}
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
       <!-- BOTÓN CORREGIDO -->
-     <button class="btn btn-primary" id="btn-nube" onclick="
+   <button class="btn btn-primary" id="btn-nube" onclick="
   const btn = this;
   btn.textContent = 'Descargando...';
   btn.disabled = true;
   
   if (!window.firebaseReady) {
-    alert('Firebase aún se está cargando');
-    btn.textContent = '☁️ Descargar resultados (Nube)';
-    btn.disabled = false;
-    return;
+    alert('Firebase aún se está cargando'); btn.textContent = '☁️ Descargar resultados (Nube)'; btn.disabled = false; return;
   }
   
   import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js').then(async (m) => {
@@ -1275,14 +1272,12 @@ img{max-width:100%}
     snapshot.forEach(d => alumnos.push(d.data()));
     
     if (!alumnos.length) {
-      alert('No hay datos en la nube'); 
-      btn.textContent = '☁️ Descargar resultados (Nube)';
-      btn.disabled = false;
-      return;
+      alert('No hay datos en la nube'); btn.textContent = '☁️ Descargar resultados (Nube)'; btn.disabled = false; return;
     }
     
     alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
     
+    // 1. Tabla de Alumnos
     let html = `&lt;table class='table mt-3' style='background:var(--bg-panel);'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Alumno&lt;/th&gt;&lt;th&gt;Nivel&lt;/th&gt;&lt;th&gt;XP&lt;/th&gt;&lt;th&gt;Resueltas&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
     alumnos.forEach(a => {
       html += `&lt;tr&gt;&lt;td class='fw-600'&gt;${a.nombre}&lt;/td&gt;&lt;td&gt;${a.nivel} (${a.rango})&lt;/td&gt;&lt;td&gt;${a.xp}&lt;/td&gt;&lt;td&gt;${a.incidenciasResueltas}&lt;/td&gt;&lt;/tr&gt;`;
@@ -1291,6 +1286,31 @@ img{max-width:100%}
     
     const root = document.querySelector('[data-region=&quot;teacher-participants&quot;]');
     if (root) root.innerHTML = html;
+    
+    // 2. Tabla de Errores
+    const totalErrores = {};
+    alumnos.forEach(a => {
+      if (a.erroresPorCategoria) {
+        for (const [cat, cant] of Object.entries(a.erroresPorCategoria)) {
+          totalErrores[cat] = (totalErrores[cat] || 0) + cant;
+        }
+      }
+    });
+    
+    const erroresArr = Object.entries(totalErrores).sort((a, b) => b[1] - a[1]);
+    let errHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Categoría&lt;/th&gt;&lt;th&gt;Fallos&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
+    if (erroresArr.length === 0) {
+      errHtml += `&lt;tr&gt;&lt;td colspan='2' class='text-mute'&gt;Ningún error registrado&lt;/td&gt;&lt;/tr&gt;`;
+    } else {
+      erroresArr.forEach(e => {
+        errHtml += `&lt;tr&gt;&lt;td class='fw-600'&gt;${e[0].toUpperCase()}&lt;/td&gt;&lt;td&gt;&lt;span class='chip danger'&gt;${e[1]} fallos&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;`;
+      });
+    }
+    errHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
+    
+    const errRoot = document.querySelector('[data-region=&quot;teacher-errors&quot;]');
+    if (errRoot) errRoot.innerHTML = errHtml;
+    
     btn.textContent = '✅ Datos descargados';
     btn.className = 'btn btn-success';
     btn.disabled = false;
@@ -7515,7 +7535,7 @@ window.__renderEditor = renderEditorView;
       intentos++;
       const techName = PROFILE.stats().techName;
       
-      if (window.firebaseReady && techName && techName !== "Técnico") {
+    /*  if (window.firebaseReady && techName && techName !== "Técnico") {
         clearInterval(interval);
         const docRef = window.fbDoc(window.firebaseDB, "alumnos", techName);
         const dataToSave = {
@@ -7530,7 +7550,39 @@ window.__renderEditor = renderEditorView;
           puntuacion: scoringResult.final,
           exito: scoringResult.success
         };
+*/
 
+           // --- NUEVO GUARDADO EN FIREBASE ---
+    const techName = PROFILE.stats().techName;
+    if (window.firebaseReady && techName && techName !== "Técnico") {
+      
+      // Calculamos los errores para enviarlos a la nube
+      const errores = {};
+      PROFILE.stats().history.filter(h => !h.success).forEach(h => {
+        errores[h.category] = (errores[h.category] || 0) + 1;
+      });
+
+      const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
+      const dataToSave = {
+        nombre: techName,
+        ultimaActualizacion: new Date().toISOString(),
+        xp: PROFILE.stats().xp,
+        nivel: PROFILE.stats().level,
+        rango: PROFILE.stats().rankName,
+        incidenciasResueltas: PROFILE.stats().resolved,
+        historialReciente: PROFILE.stats().history.slice(0, 5),
+        ultimaIncidencia: session.incidentId,
+        puntuacion: scoringResult.final,
+        exito: scoringResult.success,
+        erroresPorCategoria: errores
+      };
+
+      window.fb_setDoc(docRef, dataToSave, { merge: true })
+        .then(() => console.log("✅ Guardado en Firebase:", techName))
+        .catch((e) => console.error("❌ Error Firebase:", e.message));
+    }
+    // ----------------------------------
+       
         window.fbSetDoc(docRef, dataToSave, { merge: true })
           .then(() => console.log("✅ Guardado en Firebase:", techName))
           .catch((e) => console.error("❌ Error Firebase:", e.message));
