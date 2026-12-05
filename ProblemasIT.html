@@ -1257,7 +1257,7 @@ img{max-width:100%}
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
       <!-- BOTÓN CORREGIDO -->
-   <button class="btn btn-primary" id="btn-nube" onclick="
+  <button class="btn btn-primary" id="btn-nube" onclick="
   const btn = this;
   btn.textContent = 'Descargando...';
   btn.disabled = true;
@@ -1310,7 +1310,52 @@ img{max-width:100%}
     
     const errRoot = document.querySelector('[data-region=&quot;teacher-errors&quot;]');
     if (errRoot) errRoot.innerHTML = errHtml;
+
+    // 3. Tabla de Historial (¡AQUÍ ESTÁ LO NUEVO!)
+    let todasLasIncidencias = [];
+    alumnos.forEach(a => {
+      if (a.historialReciente && Array.isArray(a.historialReciente)) {
+        a.historialReciente.forEach(h => {
+          todasLasIncidencias.push({
+            tecnico: a.nombre,
+            incidencia: h.incidentId,
+            titulo: h.title,
+            puntuacion: h.score,
+            exito: h.success,
+            fecha: h.at
+          });
+        });
+      }
+    });
+
+    todasLasIncidencias.sort((a, b) => b.fecha - a.fecha);
+
+    let histHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Técnico&lt;/th&gt;&lt;th&gt;Incidencia&lt;/th&gt;&lt;th&gt;Resultado&lt;/th&gt;&lt;th&gt;Puntuación&lt;/th&gt;&lt;th&gt;Fecha&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
     
+    if (todasLasIncidencias.length === 0) {
+      histHtml += `&lt;tr&gt;&lt;td colspan='5' class='text-mute'&gt;No hay historial registrado&lt;/td&gt;&lt;/tr&gt;`;
+    } else {
+      todasLasIncidencias.slice(0, 50).forEach(h => {
+        const fechaStr = h.fecha ? new Date(h.fecha).toLocaleString() : "-";
+        const estadoBadge = h.exito 
+          ? `&lt;span class='chip ok'&gt;Resuelta&lt;/span&gt;` 
+          : `&lt;span class='chip danger'&gt;Fallida&lt;/span&gt;`;
+          
+        histHtml += `&lt;tr&gt;
+          &lt;td class='fw-600'&gt;${h.tecnico}&lt;/td&gt;
+          &lt;td&gt;${h.incidencia} &lt;span class='text-mute text-sm'&gt;(${h.titulo || ''})&lt;/span&gt;&lt;/td&gt;
+          &lt;td&gt;${estadoBadge}&lt;/td&gt;
+          &lt;td class='text-mono'&gt;${h.puntuacion} pts&lt;/td&gt;
+          &lt;td class='text-mute text-sm'&gt;${fechaStr}&lt;/td&gt;
+        &lt;/tr&gt;`;
+      });
+    }
+    histHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
+
+    const histRoot = document.querySelector('[data-region=&quot;teacher-history&quot;]');
+    if (histRoot) histRoot.innerHTML = histHtml;
+    // FIN DE LA TABLA HISTORIAL
+
     btn.textContent = '✅ Datos descargados';
     btn.className = 'btn btn-success';
     btn.disabled = false;
@@ -1320,10 +1365,9 @@ img{max-width:100%}
     btn.disabled = false;
   });
 ">☁️ Descargar resultados (Nube)</button>
-
-       
-    </div>
+ </div>
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
+    
     <div class="grid grid-2">
       <div class="panel">
         <div class="panel-head"><span class="panel-title">Participantes</span></div>
@@ -1334,6 +1378,13 @@ img{max-width:100%}
         <div data-region="teacher-errors"></div>
       </div>
     </div>
+
+    <!-- NUEVO PANEL: HISTORIAL DE INCIDENCIAS -->
+    <div class="panel mt-4">
+      <div class="panel-head"><span class="panel-title">Historial de incidencias resueltas</span></div>
+      <div data-region="teacher-history"></div>
+    </div>
+    
   </section>
 </template>
 
