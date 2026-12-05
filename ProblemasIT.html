@@ -7577,10 +7577,7 @@ window.__renderEditor = renderEditorView;
         erroresPorCategoria: errores
       };
 
-      window.fb_setDoc(docRef, dataToSave, { merge: true })
-        .then(() => console.log("✅ Guardado en Firebase:", techName))
-        .catch((e) => console.error("❌ Error Firebase:", e.message));
-    }
+ 
     // ----------------------------------
        
         window.fbSetDoc(docRef, dataToSave, { merge: true })
