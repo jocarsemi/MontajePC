@@ -853,7 +853,7 @@ img{max-width:100%}
 
       <div class="nav-group">
         <div class="nav-group-label">Sistema</div>
-        <button class="nav-item" data-view="teacher" data-protegido="true">
+        <button class="nav-item" data-view="teacher">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
           <span>Panel docente</span>
         </button>
@@ -7979,36 +7979,60 @@ window.addEventListener('load', () => {
   }
 };*/
 
-     /* ============================================================
-   SEGURIDAD DEL PROFESOR
+/* ============================================================
+   SEGURIDAD DEL PROFESOR (Bloqueo en el enrutador)
    ============================================================ */
 (function seguridadProfesor() {
-  const PASSWORD = "1111"; // Contraseña del profesor
+  const PASSWORD = "1111";
 
-  // Usamos la fase de captura (true) para interceptar el clic ANTES de que la app lo procese
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest(".nav-item");
-    
-    // Si el botón tiene el atributo data-protegido="true"
-    if (btn && btn.dataset.protegido === "true") {
-      e.preventDefault();
-      e.stopPropagation(); // Detenemos la navegación normal
+  // Guardamos la función original de navegación
+  const originalGoto = UI.goto;
 
+  // La interceptamos
+  UI.goto = function(view, opts) {
+    // Vistas que queremos proteger
+    const vistasProtegidas = ["teacher", "editor"];
+
+    if (vistasProtegidas.includes(view)) {
+      // Si ya se autenticó en esta sesión, le dejamos pasar directamente
+      if (window.__profesorAutenticado === true) {
+        return originalGoto.call(UI, view, opts);
+      }
+
+      // Pedimos la contraseña
       const pass = prompt("🔒 Zona restringida. Introduce la contraseña del profesor:");
-      
+
       if (pass === PASSWORD) {
-        // Si la contraseña es correcta, forzamos la navegación normal
-        if (btn.dataset.view) {
-          UI.goto(btn.dataset.view);
-        } else if (btn.id === "nav-editor-btn") {
-          window.__openEditor && window.__openEditor();
+        window.__profesorAutenticado = true; // Recordamos que ya entró
+        return originalGoto.call(UI, view, opts);
+      } else {
+        if (pass !== null) {
+          alert("❌ Contraseña incorrecta. Acceso denegado.");
         }
-      } else if (pass !== null) {
-        // Si se equivoca (y no le da a cancelar)
-        alert("❌ Contraseña incorrecta. Acceso denegado.");
+        return; // Bloqueamos la navegación
       }
     }
-  }, true); // <-- El "true" es clave para interceptar antes que el resto de la app
+
+    // Si no es una vista protegida (ej. Dashboard, Nueva Incidencia), pasa normal
+    return originalGoto.call(UI, view, opts);
+  };
+
+  // Parcheamos también la función del editor para que pida contraseña
+  if (window.__openEditor) {
+    const originalOpen = window.__openEditor;
+    window.__openEditor = function() {
+      if (window.__profesorAutenticado !== true) {
+        const pass = prompt("🔒 Zona restringida. Introduce la contraseña del profesor:");
+        if (pass === PASSWORD) {
+          window.__profesorAutenticado = true;
+        } else {
+          if (pass !== null) alert("❌ Contraseña incorrecta.");
+          return;
+        }
+      }
+      originalOpen();
+    };
+  }
 })();
      
 </script>
