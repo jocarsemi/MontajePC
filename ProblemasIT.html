@@ -853,7 +853,7 @@ img{max-width:100%}
 
       <div class="nav-group">
         <div class="nav-group-label">Sistema</div>
-        <button class="nav-item" data-view="teacher">
+        <button class="nav-item" data-view="teacher" data-protegido="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
           <span>Panel docente</span>
         </button>
@@ -7535,6 +7535,7 @@ window.__renderEditor = renderEditorView;
     const btn = document.createElement("button");
     btn.className = "nav-item";
     btn.dataset.view = "editor";
+    btn.data-protegido="true";
     btn.innerHTML = `
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">
         <path d="M12 5v14M5 12h14"/>
@@ -7978,6 +7979,38 @@ window.addEventListener('load', () => {
     btn.disabled = false;
   }
 };*/
+
+     /* ============================================================
+   SEGURIDAD DEL PROFESOR
+   ============================================================ */
+(function seguridadProfesor() {
+  const PASSWORD = "1111"; // Contraseña del profesor
+
+  // Usamos la fase de captura (true) para interceptar el clic ANTES de que la app lo procese
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".nav-item");
+    
+    // Si el botón tiene el atributo data-protegido="true"
+    if (btn && btn.dataset.protegido === "true") {
+      e.preventDefault();
+      e.stopPropagation(); // Detenemos la navegación normal
+
+      const pass = prompt("🔒 Zona restringida. Introduce la contraseña del profesor:");
+      
+      if (pass === PASSWORD) {
+        // Si la contraseña es correcta, forzamos la navegación normal
+        if (btn.dataset.view) {
+          UI.goto(btn.dataset.view);
+        } else if (btn.id === "nav-editor-btn") {
+          window.__openEditor && window.__openEditor();
+        }
+      } else if (pass !== null) {
+        // Si se equivoca (y no le da a cancelar)
+        alert("❌ Contraseña incorrecta. Acceso denegado.");
+      }
+    }
+  }, true); // <-- El "true" es clave para interceptar antes que el resto de la app
+})();
      
 </script>
 </body>
