@@ -1257,7 +1257,9 @@ img{max-width:100%}
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
       <!-- BOTÓN CORREGIDO -->
- <button class="btn btn-primary" id="btn-nube" onclick="
+
+       
+<button class="btn btn-primary" id="btn-nube" onclick="
   const btn = this;
   btn.textContent = 'Descargando...';
   btn.disabled = true;
@@ -1287,7 +1289,7 @@ img{max-width:100%}
     const root = document.querySelector('[data-region=&quot;teacher-participants&quot;]');
     if (root) root.innerHTML = html;
     
-    // 2. Tabla de Errores
+    // 2. Tabla de Errores por Categoría
     const totalErrores = {};
     alumnos.forEach(a => {
       if (a.erroresPorCategoria) {
@@ -1311,7 +1313,7 @@ img{max-width:100%}
     const errRoot = document.querySelector('[data-region=&quot;teacher-errors&quot;]');
     if (errRoot) errRoot.innerHTML = errHtml;
 
-    // 3. Tabla de Historial
+    // 3. Tabla de Historial (con los errores detallados)
     let todasLasIncidencias = [];
     alumnos.forEach(a => {
       if (a.historialReciente && Array.isArray(a.historialReciente)) {
@@ -1322,7 +1324,8 @@ img{max-width:100%}
             titulo: h.title,
             puntuacion: h.score,
             exito: h.success,
-            fecha: h.at
+            fecha: h.at,
+            errores: a.erroresDetallados || []
           });
         });
       }
@@ -1330,7 +1333,7 @@ img{max-width:100%}
 
     todasLasIncidencias.sort((a, b) => b.fecha - a.fecha);
 
-    let histHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Técnico&lt;/th&gt;&lt;th&gt;Incidencia&lt;/th&gt;&lt;th&gt;Resultado&lt;/th&gt;&lt;th&gt;Puntuación&lt;/th&gt;&lt;th&gt;Fecha&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
+    let histHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Técnico&lt;/th&gt;&lt;th&gt;Incidencia&lt;/th&gt;&lt;th&gt;Resultado&lt;/th&gt;&lt;th&gt;Puntuación&lt;/th&gt;&lt;th&gt;Errores Cometidos&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
     
     if (todasLasIncidencias.length === 0) {
       histHtml += `&lt;tr&gt;&lt;td colspan='5' class='text-mute'&gt;No hay historial registrado&lt;/td&gt;&lt;/tr&gt;`;
@@ -1341,12 +1344,17 @@ img{max-width:100%}
           ? `&lt;span class='chip ok'&gt;Resuelta&lt;/span&gt;` 
           : `&lt;span class='chip danger'&gt;Fallida&lt;/span&gt;`;
           
+        let errStr = 'Ninguno';
+        if (h.errores && h.errores.length > 0) {
+           errStr = h.errores.map(e => `&lt;div class='text-sm text-mute' style='margin-bottom:4px'&gt;• ${e}&lt;/div&gt;`).join('');
+        }
+
         histHtml += `&lt;tr&gt;
           &lt;td class='fw-600'&gt;${h.tecnico}&lt;/td&gt;
           &lt;td&gt;${h.incidencia} &lt;span class='text-mute text-sm'&gt;(${h.titulo || ''})&lt;/span&gt;&lt;/td&gt;
           &lt;td&gt;${estadoBadge}&lt;/td&gt;
           &lt;td class='text-mono'&gt;${h.puntuacion} pts&lt;/td&gt;
-          &lt;td class='text-mute text-sm'&gt;${fechaStr}&lt;/td&gt;
+          &lt;td&gt;${errStr}&lt;/td&gt;
         &lt;/tr&gt;`;
       });
     }
@@ -1364,6 +1372,7 @@ img{max-width:100%}
     btn.disabled = false;
   });
 ">☁️ Descargar resultados (Nube)</button>
+       
     </div>
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
     
@@ -6416,10 +6425,16 @@ const UI = (function(){
       ]);
       const cb = label.querySelector("input");
       cb.checked = selected;
+       
       cb.addEventListener("change", () => {
         const r = ENGINE.selectHypothesis(s, h.id);
-        if (r.ok){ label.classList.toggle("selected", cb.checked); refresh(); SESSION.save(s); }
+        if (r.ok) { 
+          label.classList.toggle("selected", cb.checked); 
+          refresh(); 
+          SESSION.save(s); 
+        }
       });
+       
       wrap.appendChild(label);
     });
     refresh();
@@ -6740,7 +6755,9 @@ const UI = (function(){
         advance("fix");
       }}));
     } 
-    else if (s.phase === "fix"){
+
+    
+     else if (s.phase === "fix"){
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Confirmar diagnóstico y reparación", onclick: () => {
         const causeId = $('[data-region="fix-cause"]').value;
         const repairId = $('[data-region="fix-repair"]').value;
@@ -6753,6 +6770,16 @@ const UI = (function(){
         const just = $('[data-region="fix-justify"]').value;
         const r = ENGINE.submitFix(s, causeId, repairId, just);
         SESSION.save(s);
+        
+        // --- NUEVO: Guardar detalle del error en la sesión ---
+        if (!r.diagOk || !r.repairOk) {
+          if (!s.detallesError) s.detallesError = [];
+          const causaTexto = $('[data-region="fix-cause"]').options[$('[data-region="fix-cause"]').selectedIndex].text;
+          const repairTexto = $('[data-region="fix-repair"]').options[$('[data-region="fix-repair"]').selectedIndex].text;
+          s.detallesError.push(`Fase Diagnóstico: Falló. Eligió Causa: "${causaTexto}" | Reparación: "${repairTexto}"`);
+        }
+        // -----------------------------------------------------
+
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
         
         if (r.diagOk && r.repairOk){
@@ -6763,7 +6790,8 @@ const UI = (function(){
           renderIncident($("#view-root"));
         }
       }}));
-    } 
+    }
+       
     else if (s.phase === "verify"){
       // Se maneja en la vista
     } 
@@ -7605,7 +7633,8 @@ window.__renderEditor = renderEditorView;
           ultimaIncidencia: session.incidentId,
           puntuacion: scoringResult.final,
           exito: scoringResult.success,
-          erroresPorCategoria: errores
+          erroresPorCategoria: errores,
+          erroresDetallados: session.detallesError || [] // <-- NUEVO
         };
 
         window.fb_setDoc(docRef, dataToSave, { merge: true })
