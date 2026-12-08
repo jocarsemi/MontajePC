@@ -1257,113 +1257,7 @@ img{max-width:100%}
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
       <!-- BOTÓN CORREGIDO -->
- <button class="btn btn-primary" id="btn-nube" onclick="
-  const btn = this;
-  btn.textContent = 'Descargando...';
-  btn.disabled = true;
-  
-  if (!window.firebaseReady) {
-    alert('Firebase aún se está cargando'); btn.textContent = '☁️ Descargar resultados (Nube)'; btn.disabled = false; return;
-  }
-  
-  import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js').then(async (m) => {
-    const snapshot = await m.getDocs(m.collection(window.fb_db, 'alumnos'));
-    const alumnos = [];
-    snapshot.forEach(d => alumnos.push(d.data()));
-    
-    if (!alumnos.length) {
-      alert('No hay datos en la nube'); btn.textContent = '☁️ Descargar resultados (Nube)'; btn.disabled = false; return;
-    }
-    
-    alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
-    
-    // 1. Tabla de Alumnos
-    let html = `&lt;table class='table mt-3' style='background:var(--bg-panel);'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Alumno&lt;/th&gt;&lt;th&gt;Nivel&lt;/th&gt;&lt;th&gt;XP&lt;/th&gt;&lt;th&gt;Resueltas&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
-    alumnos.forEach(a => {
-      html += `&lt;tr&gt;&lt;td class='fw-600'&gt;${a.nombre}&lt;/td&gt;&lt;td&gt;${a.nivel} (${a.rango})&lt;/td&gt;&lt;td&gt;${a.xp}&lt;/td&gt;&lt;td&gt;${a.incidenciasResueltas}&lt;/td&gt;&lt;/tr&gt;`;
-    });
-    html += `&lt;/tbody&gt;&lt;/table&gt;`;
-    
-    const root = document.querySelector('[data-region=&quot;teacher-participants&quot;]');
-    if (root) root.innerHTML = html;
-    
-    // 2. Tabla de Errores
-    const totalErrores = {};
-    alumnos.forEach(a => {
-      if (a.erroresPorCategoria) {
-        for (const [cat, cant] of Object.entries(a.erroresPorCategoria)) {
-          totalErrores[cat] = (totalErrores[cat] || 0) + cant;
-        }
-      }
-    });
-    
-    const erroresArr = Object.entries(totalErrores).sort((a, b) => b[1] - a[1]);
-    let errHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Categoría&lt;/th&gt;&lt;th&gt;Fallos&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
-    if (erroresArr.length === 0) {
-      errHtml += `&lt;tr&gt;&lt;td colspan='2' class='text-mute'&gt;Ningún error registrado&lt;/td&gt;&lt;/tr&gt;`;
-    } else {
-      erroresArr.forEach(e => {
-        errHtml += `&lt;tr&gt;&lt;td class='fw-600'&gt;${e[0].toUpperCase()}&lt;/td&gt;&lt;td&gt;&lt;span class='chip danger'&gt;${e[1]} fallos&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;`;
-      });
-    }
-    errHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
-    
-    const errRoot = document.querySelector('[data-region=&quot;teacher-errors&quot;]');
-    if (errRoot) errRoot.innerHTML = errHtml;
-
-    // 3. Tabla de Historial
-    let todasLasIncidencias = [];
-    alumnos.forEach(a => {
-      if (a.historialReciente && Array.isArray(a.historialReciente)) {
-        a.historialReciente.forEach(h => {
-          todasLasIncidencias.push({
-            tecnico: a.nombre,
-            incidencia: h.incidentId,
-            titulo: h.title,
-            puntuacion: h.score,
-            exito: h.success,
-            fecha: h.at
-          });
-        });
-      }
-    });
-
-    todasLasIncidencias.sort((a, b) => b.fecha - a.fecha);
-
-    let histHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Técnico&lt;/th&gt;&lt;th&gt;Incidencia&lt;/th&gt;&lt;th&gt;Resultado&lt;/th&gt;&lt;th&gt;Puntuación&lt;/th&gt;&lt;th&gt;Fecha&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
-    
-    if (todasLasIncidencias.length === 0) {
-      histHtml += `&lt;tr&gt;&lt;td colspan='5' class='text-mute'&gt;No hay historial registrado&lt;/td&gt;&lt;/tr&gt;`;
-    } else {
-      todasLasIncidencias.slice(0, 50).forEach(h => {
-        const fechaStr = h.fecha ? new Date(h.fecha).toLocaleString() : '-';
-        const estadoBadge = h.exito 
-          ? `&lt;span class='chip ok'&gt;Resuelta&lt;/span&gt;` 
-          : `&lt;span class='chip danger'&gt;Fallida&lt;/span&gt;`;
-          
-        histHtml += `&lt;tr&gt;
-          &lt;td class='fw-600'&gt;${h.tecnico}&lt;/td&gt;
-          &lt;td&gt;${h.incidencia} &lt;span class='text-mute text-sm'&gt;(${h.titulo || ''})&lt;/span&gt;&lt;/td&gt;
-          &lt;td&gt;${estadoBadge}&lt;/td&gt;
-          &lt;td class='text-mono'&gt;${h.puntuacion} pts&lt;/td&gt;
-          &lt;td class='text-mute text-sm'&gt;${fechaStr}&lt;/td&gt;
-        &lt;/tr&gt;`;
-      });
-    }
-    histHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
-
-    const histRoot = document.querySelector('[data-region=&quot;teacher-history&quot;]');
-    if (histRoot) histRoot.innerHTML = histHtml;
-
-    btn.textContent = '✅ Datos descargados';
-    btn.className = 'btn btn-success';
-    btn.disabled = false;
-  }).catch(e => {
-    alert('Error: ' + e.message);
-    btn.textContent = '☁️ Descargar resultados (Nube)';
-    btn.disabled = false;
-  });
-">☁️ Descargar resultados (Nube)</button>
+<button class="btn btn-primary" id="btn-nube" onclick="descargarDatosNube()">☁️ Descargar resultados (Nube)</button>
     </div>
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
     
@@ -6740,7 +6634,7 @@ const UI = (function(){
         advance("fix");
       }}));
     } 
-    else if (s.phase === "fix"){
+       else if (s.phase === "fix"){
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Confirmar diagnóstico y reparación", onclick: () => {
         const causeId = $('[data-region="fix-cause"]').value;
         const repairId = $('[data-region="fix-repair"]').value;
@@ -6752,6 +6646,19 @@ const UI = (function(){
         
         const just = $('[data-region="fix-justify"]').value;
         const r = ENGINE.submitFix(s, causeId, repairId, just);
+        
+        // GUARDAR EL ERROR DIRECTAMENTE EN LA SESIÓN
+        if (!r.diagOk || !r.repairOk) {
+          const causeSel = $('[data-region="fix-cause"]');
+          const repairSel = $('[data-region="fix-repair"]');
+          const causaTexto = causeSel.options[causeSel.selectedIndex].text;
+          const repairTexto = repairSel.options[repairSel.selectedIndex].text;
+          
+          if (!s.historialErrores) s.historialErrores = [];
+          s.historialErrores.push(`Fase Diagnóstico: Falló. Causa elegida: "${causaTexto}" | Reparación elegida: "${repairTexto}"`);
+        }
+        // -----------------------------------------
+
         SESSION.save(s);
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
         
@@ -6763,37 +6670,46 @@ const UI = (function(){
           renderIncident($("#view-root"));
         }
       }}));
-    } 
+    }
     else if (s.phase === "verify"){
       // Se maneja en la vista
     } 
-        else if (s.phase === "document"){
+    else if (s.phase === "document"){
       wrap.appendChild(el("button", { class:"btn btn-ghost", text:"Imprimir informe", onclick: () => REPORTS.print() }));
       wrap.appendChild(el("button", { class:"btn btn-success btn-lg", text:"Finalizar incidencia", onclick: () => {
         
-        // 1. Terminar la sesión normal
         const result = SESSION.finish(s);
-        
-        // 2. FORZAR GUARDADO EN FIREBASE AQUÍ MISMO
         const techName = PROFILE.stats().techName;
+        
         if (window.firebaseReady && techName && techName !== "Técnico") {
+          const profile = PROFILE.stats();
+          
+          // Recopilamos errores por categoría
+          const erroresCat = {};
+          profile.history.filter(h => !h.success).forEach(h => {
+            erroresCat[h.category] = (erroresCat[h.category] || 0) + 1;
+          });
+
           const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
-          window.fb_setDoc(docRef, {
+          const dataToSave = {
             nombre: techName,
             ultimaActualizacion: new Date().toISOString(),
-            xp: PROFILE.stats().xp,
-            nivel: PROFILE.stats().level,
-            rango: PROFILE.stats().rankName,
-            incidenciasResueltas: PROFILE.stats().resolved,
-            ultimaIncidencia: s.incidentId,
-            puntuacion: result.final,
-            exito: result.success
-          }, { merge: true })
-          .then(() => console.log("✅ Guardado en Firebase:", techName))
-          .catch(e => console.error("❌ Error Firebase:", e.message));
+            xp: profile.xp,
+            nivel: profile.level,
+            rango: profile.rankName,
+            incidenciasResueltas: profile.resolved,
+            historialReciente: profile.history.slice(0, 10),
+            erroresPorCategoria: erroresCat,
+            // Añadimos los errores de esta sesión para que se vean en el panel
+            erroresSesion: s.historialErrores || [],
+            justificacionFinal: s.justification || ""
+          };
+
+          window.fb_setDoc(docRef, dataToSave, { merge: true })
+            .then(() => console.log("✅ Guardado en Firebase:", techName))
+            .catch((e) => console.error("❌ Error Firebase:", e.message));
         }
 
-        // 3. Limpiar y mostrar resultados
         state.session = null;
         stopTimer();
         refreshTopbar();
@@ -8034,6 +7950,194 @@ window.addEventListener('load', () => {
     };
   }
 })();
+
+window.descargarDatosNube = async function() {
+  const btn = document.getElementById("btn-nube");
+  if (!btn) return;
+  
+  btn.textContent = 'Descargando...';
+  btn.disabled = true;
+  
+  if (!window.firebaseReady) {
+    alert('Firebase aún se está cargando'); 
+    btn.textContent = '☁️ Descargar resultados (Nube)'; 
+    btn.disabled = false; 
+    return;
+  }
+  
+  try {
+    const snapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, 'alumnos'));
+    const alumnos = [];
+    snapshot.forEach(d => alumnos.push(d.data()));
+    
+    if (!alumnos.length) {
+      alert('No hay datos en la nube'); 
+      btn.textContent = '☁️ Descargar resultados (Nube)'; 
+      btn.disabled = false; 
+      return;
+    }
+    
+    alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
+    
+    // 1. Tabla de Alumnos (con botón para ver detalles)
+    let html = `<table class="table mt-3" style="background:var(--bg-panel);"><thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Acción</th></tr></thead><tbody>`;
+    alumnos.forEach((a, index) => {
+      html += `<tr>
+        <td class="fw-600">${a.nombre}</td>
+        <td>${a.nivel} (${a.rango})</td>
+        <td class="text-mono">${a.xp}</td>
+        <td>${a.incidenciasResueltas}</td>
+        <td><button class="btn btn-sm btn-primary" onclick="verDetalleAlumno('${a.nombre}')">Ver Detalles</button></td>
+      </tr>`;
+      // Guardamos los datos para que el modal los lea
+      if(!window.__alumnosCache) window.__alumnosCache = {};
+      window.__alumnosCache[a.nombre] = a;
+    });
+    html += `</tbody></table>`;
+    
+    const root = document.querySelector('[data-region="teacher-participants"]');
+    if (root) root.innerHTML = html;
+
+    // 2. Tabla de Errores
+    const totalErrores = {};
+    alumnos.forEach(a => {
+      if (a.erroresPorCategoria) {
+        for (const [cat, cant] of Object.entries(a.erroresPorCategoria)) {
+          totalErrores[cat] = (totalErrores[cat] || 0) + cant;
+        }
+      }
+    });
+    
+    const erroresArr = Object.entries(totalErrores).sort((a, b) => b[1] - a[1]);
+    let errHtml = `<table class="table"><thead><tr><th>Categoría</th><th>Fallos Totales</th></tr></thead><tbody>`;
+    if (erroresArr.length === 0) {
+      errHtml += `<tr><td colspan="2" class="text-mute">Ningún error registrado</td></tr>`;
+    } else {
+      erroresArr.forEach(e => {
+        errHtml += `<tr><td class="fw-600">${e[0].toUpperCase()}</td><td><span class="chip danger">${e[1]} fallos</span></td></tr>`;
+      });
+    }
+    errHtml += `</tbody></table>`;
+    
+    const errRoot = document.querySelector('[data-region="teacher-errors"]');
+    if (errRoot) errRoot.innerHTML = errHtml;
+
+    // 3. Tabla de Historial
+    let todasLasIncidencias = [];
+    alumnos.forEach(a => {
+      if (a.historialReciente && Array.isArray(a.historialReciente)) {
+        a.historialReciente.forEach(h => {
+          todasLasIncidencias.push({
+            tecnico: a.nombre,
+            incidencia: h.incidentId,
+            titulo: h.title,
+            puntuacion: h.score,
+            exito: h.success,
+            fecha: h.at,
+            error: h.errorDetallado || "Ninguno"
+          });
+        });
+      }
+    });
+
+    todasLasIncidencias.sort((a, b) => b.fecha - a.fecha);
+
+    let histHtml = `<table class="table"><thead><tr><th>Técnico</th><th>Incidencia</th><th>Resultado</th><th>Puntuación</th><th>Errores Cometidos</th></tr></thead><tbody>`;
+    
+    if (todasLasIncidencias.length === 0) {
+      histHtml += `<tr><td colspan="5" class="text-mute">No hay historial registrado</td></tr>`;
+    } else {
+      todasLasIncidencias.slice(0, 50).forEach(h => {
+        const fechaStr = h.fecha ? new Date(h.fecha).toLocaleString() : "-";
+        const estadoBadge = h.exito ? `<span class="chip ok">Resuelta</span>` : `<span class="chip danger">Fallida</span>`;
+        
+        let errStr = "Ninguno";
+        if (h.error !== "Ninguno") {
+           errStr = `<div class="text-sm" style="color:var(--danger); margin-bottom:4px;">${h.error}</div>`;
+        }
+
+        histHtml += `<tr>
+          <td class="fw-600">${h.tecnico}</td>
+          <td>${h.incidencia} <span class="text-mute text-sm">(${h.titulo || ''})</span></td>
+          <td>${estadoBadge}</td>
+          <td class="text-mono">${h.puntuacion} pts</td>
+          <td>${errStr}</td>
+        </tr>`;
+      });
+    }
+    histHtml += `</tbody></table>`;
+
+    const histRoot = document.querySelector('[data-region="teacher-history"]');
+    if (histRoot) histRoot.innerHTML = histHtml;
+
+    btn.textContent = '✅ Datos descargados';
+    btn.className = 'btn btn-success';
+    btn.disabled = false;
+    
+  } catch (e) {
+    alert('Error: ' + e.message);
+    btn.textContent = '☁️ Descargar resultados (Nube)';
+    btn.disabled = false;
+  }
+};
+
+// Función para mostrar el modal con TODA la información del alumno
+window.verDetalleAlumno = function(nombre) {
+  const alumno = window.__alumnosCache ? window.__alumnosCache[nombre] : null;
+  if (!alumno) return;
+
+  let html = `
+    <div style="margin-bottom: 20px;">
+      <h4 class="fw-700 text-lg mb-2">Estadísticas de ${alumno.nombre}</h4>
+      <p class="text-sm text-dim">Nivel: ${alumno.nivel} (${alumno.rango}) | XP: ${alumno.xp} | Resueltas: ${alumno.incidenciasResueltas}</p>
+    </div>
+  `;
+
+  // Mostrar justificación de la última incidencia
+  if (alumno.justificacionFinal) {
+    html += `<div class="panel mb-3" style="background:var(--bg-input); border-left:3px solid var(--accent); padding:10px;">
+      <strong class="text-sm">Última Justificación del alumno:</strong>
+      <p class="text-dim text-sm mt-1">${alumno.justificacionFinal}</p>
+    </div>`;
+  }
+
+  // Mostrar errores detallados de las fases
+  html += `<h4 class="fw-700 mb-2">Errores en Fases (Hipótesis/Diagnóstico)</h4>`;
+  if (alumno.erroresSesion && alumno.erroresSesion.length > 0) {
+    html += `<ul style="list-style:disc; padding-left:20px; color:var(--danger); font-size:14px;">`;
+    alumno.erroresSesion.forEach(e => {
+      html += `<li class="mb-1">${e}</li>`;
+    });
+    html += `</ul>`;
+  } else {
+    html += `<p class="text-mute text-sm">No hay errores registrados en las fases.</p>`;
+  }
+
+  // Mostrar historial reciente
+  html += `<h4 class="fw-700 mt-4 mb-2">Historial Reciente</h4>`;
+  if (alumno.historialReciente && alumno.historialReciente.length > 0) {
+    html += `<table class="table text-sm"><thead><tr><th>Incidencia</th><th>Resultado</th><th>Nota</th></tr></thead><tbody>`;
+    alumno.historialReciente.forEach(h => {
+      const color = h.success ? 'var(--accent-3)' : 'var(--danger)';
+      html += `<tr>
+        <td>${h.incidentId}</td>
+        <td style="color:${color}; font-weight:bold;">${h.success ? 'Resuelta' : 'Fallida'}</td>
+        <td>${h.score} pts</td>
+      </tr>`;
+    });
+    html += `</tbody></table>`;
+  } else {
+    html += `<p class="text-mute text-sm">No hay historial disponible.</p>`;
+  }
+
+  // Abrimos el modal (usando la función nativa del simulador)
+  modal({
+    title: "Detalles del Alumno",
+    html: html,
+    actions: [{ label: "Cerrar", kind: "primary" }]
+  });
+};
+
      
 </script>
 </body>
