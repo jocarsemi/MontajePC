@@ -6609,6 +6609,7 @@ const UI = (function(){
 
      /* ---------- Acciones por fase ---------- */
    /* ---------- Acciones por fase ---------- */
+  /* ---------- Acciones por fase ---------- */
   function renderPhaseActions(root){
     const s = state.session;
     if (!s) return;
@@ -6647,17 +6648,15 @@ const UI = (function(){
         const just = $('[data-region="fix-justify"]').value;
         const r = ENGINE.submitFix(s, causeId, repairId, just);
         
-        // --- GUARDAR EL ERROR EN EL HISTORIAL INMEDIATAMENTE ---
+        // GUARDAR EL ERROR
         if (!r.diagOk || !r.repairOk) {
           const causeSel = $('[data-region="fix-cause"]');
           const repairSel = $('[data-region="fix-repair"]');
           const causaTexto = causeSel.options[causeSel.selectedIndex].text;
           const repairTexto = repairSel.options[repairSel.selectedIndex].text;
           
-          // Guardamos el texto en la sesión
           s.errorDetallado = `Causa elegida: "${causaTexto}" | Reparación: "${repairTexto}"`;
 
-          // Y lo inyectamos en el perfil local inmediatamente para que no se pierda
           const profile = PROFILE.get();
           const histItem = profile.history.find(h => h.incidentId === s.incidentId);
           if (histItem) {
@@ -6667,7 +6666,6 @@ const UI = (function(){
         } else {
           s.errorDetallado = "Ninguno";
         }
-        // -------------------------------------------------------
 
         SESSION.save(s);
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
@@ -6680,7 +6678,7 @@ const UI = (function(){
           renderIncident($("#view-root"));
         }
       }}));
-    }
+    } 
     else if (s.phase === "verify"){
       // Se maneja en la vista
     } 
@@ -6693,15 +6691,12 @@ const UI = (function(){
         
         if (window.firebaseReady && techName && techName !== "Técnico") {
           const profile = PROFILE.stats();
-          
-          // Agrupamos errores por categoría
           const erroresCat = {};
           profile.history.filter(h => !h.success).forEach(h => {
             erroresCat[h.category] = (erroresCat[h.category] || 0) + 1;
           });
 
           const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
-          
           const dataToSave = {
             nombre: techName,
             ultimaActualizacion: new Date().toISOString(),
@@ -6709,14 +6704,13 @@ const UI = (function(){
             nivel: profile.level,
             rango: profile.rankName,
             incidenciasResueltas: profile.resolved,
-            // AQUÍ ESTÁ LA MAGIA: Enviamos el historial que ya contiene los errores
             historialReciente: profile.history.slice(0, 10),
             erroresPorCategoria: erroresCat,
             justificacionFinal: s.justification || ""
           };
 
           window.fb_setDoc(docRef, dataToSave, { merge: true })
-            .then(() => console.log("✅ Guardado en Firebase con errores integrados:", techName))
+            .then(() => console.log("✅ Guardado en Firebase:", techName))
             .catch((e) => console.error("❌ Error Firebase:", e.message));
         }
 
