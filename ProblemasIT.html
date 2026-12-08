@@ -4113,8 +4113,6 @@ const ENGINE = (function(){
 
     const diagOk = (rootCauseId === rc.id);
     const repairOk = repair.correct;
-
-    /* Compatibilidad: la reparación debe ser coherente con el diagnóstico */
     const incompatible = Array.isArray(repair.incompatibleWith) && repair.incompatibleWith.indexOf(rootCauseId) !== -1;
 
     if (!diagOk) session.diagnosticErrors++;
@@ -4123,12 +4121,15 @@ const ENGINE = (function(){
     session.fixCorrect = diagOk;
     session.repairCorrect = repairOk;
 
+    // --- NUEVO: GUARDAR EL TEXTO DEL ERROR ---
+    if (!diagOk || !repairOk) {
+      // Buscamos el texto de la causa que eligió (si no acertó, no está en inc.rootCause)
+      // Como no tenemos el texto exacto aquí, el bloque 6 es mejor sitio para hacerlo.
+    }
+    // -----------------------------------------
+
     return {
-      ok:true,
-      diagOk,
-      repairOk,
-      incompatible,
-      /* La verificación solo se abre si diagnóstico Y reparación son correctos */
+      ok:true, diagOk, repairOk, incompatible,
       canVerify: diagOk && repairOk,
       consequence: buildFixConsequence(diagOk, repairOk, incompatible)
     };
@@ -6701,6 +6702,7 @@ const UI = (function(){
 
      /* ---------- Acciones por fase ---------- */
    /* ---------- Acciones por fase ---------- */
+  /* ---------- Acciones por fase ---------- */
   function renderPhaseActions(root){
     const s = state.session;
     if (!s) return;
@@ -6714,7 +6716,9 @@ const UI = (function(){
     } 
     else if (s.phase === "hypothesise"){
       wrap.appendChild(el("button", { class:"btn btn-ghost", text:"Volver a identificar", onclick: () => {
-        s.phase = "identify"; SESSION.save(s); renderIncident($("#view-root"));
+        s.phase = "identify";
+        SESSION.save(s);
+        renderIncident($("#view-root"));
       }}));
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Ir a investigación", onclick: () => advance("test") }));
     } 
@@ -6729,7 +6733,10 @@ const UI = (function(){
         const causeId = $('[data-region="fix-cause"]').value;
         const repairId = $('[data-region="fix-repair"]').value;
         
-        if (!causeId || !repairId) { toast("Faltan datos", "Debes seleccionar una causa raíz y una reparación.", "warn"); return; }
+        if (!causeId || !repairId) {
+          toast("Faltan datos", "Debes seleccionar una causa raíz y una reparación.", "warn");
+          return;
+        }
         
         const just = $('[data-region="fix-justify"]').value;
         const r = ENGINE.submitFix(s, causeId, repairId, just);
@@ -6740,34 +6747,45 @@ const UI = (function(){
           const repairSel = $('[data-region="fix-repair"]');
           const causaTexto = causeSel.options[causeSel.selectedIndex].text;
           const repairTexto = repairSel.options[repairSel.selectedIndex].text;
-          s.errorDetallado = `Causa: "${causaTexto}" | Reparación: "${repairTexto}"`;
+          s.errorDetallado = `Causa elegida: "${causaTexto}" | Reparación: "${repairTexto}"`;
+
           const profile = PROFILE.get();
           const histItem = profile.history.find(h => h.incidentId === s.incidentId);
-          if (histItem) { histItem.errorDetallado = s.errorDetallado; PROFILE.persist(); }
-        } else { s.errorDetallado = "Ninguno"; }
+          if (histItem) {
+            histItem.errorDetallado = s.errorDetallado;
+            PROFILE.persist();
+          }
+        } else {
+          s.errorDetallado = "Ninguno";
+        }
 
         SESSION.save(s);
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
         
-        if (r.diagOk && r.repairOk){ advance("verify"); } 
-        else { s.phase = "test"; SESSION.save(s); renderIncident($("#view-root")); }
+        if (r.diagOk && r.repairOk){
+          advance("verify");
+        } else {
+          s.phase = "test";
+          SESSION.save(s);
+          renderIncident($("#view-root"));
+        }
       }}));
     } 
     else if (s.phase === "verify"){
-      // Se maneja en la vista
+      // Se maneja en la vista de verificación
     } 
-     else if (s.phase === "document"){
+    else if (s.phase === "document"){
       wrap.appendChild(el("button", { class:"btn btn-ghost", text:"Imprimir informe", onclick: () => REPORTS.print() }));
       wrap.appendChild(el("button", { class:"btn btn-success btn-lg", text:"Finalizar incidencia", onclick: () => {
         
         const result = SESSION.finish(s);
         const techName = PROFILE.stats().techName;
         
+        // GUARDAR EN FIREBASE
         if (window.firebaseReady && techName && techName !== "Técnico") {
           const profile = PROFILE.stats();
-          
-          // CALCULAR ERRORES POR CATEGORÍA CORRECTAMENTE
           const erroresCat = {};
+          
           profile.history.forEach(h => {
             if (!h.success) {
               erroresCat[h.category] = (erroresCat[h.category] || 0) + 1;
@@ -6778,11 +6796,9 @@ const UI = (function(){
           const dataToSave = {
             nombre: techName, 
             ultimaActualizacion: new Date().toISOString(),
-            xp: profile.xp, 
-            nivel: profile.level, 
-            rango: profile.rankName,
+            xp: profile.xp, nivel: profile.level, rango: profile.rankName,
             incidenciasResueltas: profile.resolved,
-            historialReciente: profile.history.slice(0, 15), // Mandamos más historial
+            historialReciente: profile.history.slice(0, 15), // ¡Aquí viajan los errores!
             erroresPorCategoria: erroresCat,
             justificacionFinal: s.justification || ""
           };
@@ -6790,10 +6806,7 @@ const UI = (function(){
           window.fb_setDoc(docRef, dataToSave, { merge: true }).catch(e => console.error(e));
         }
 
-        state.session = null; 
-        stopTimer(); 
-        refreshTopbar(); 
-        showResult(inc, s, result);
+        state.session = null; stopTimer(); refreshTopbar(); showResult(inc, s, result);
       }}));
     }
   }
