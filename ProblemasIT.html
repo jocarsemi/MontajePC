@@ -750,7 +750,7 @@ img{max-width:100%}
    
    <!-- Firebase SDK modular vía CDN -->
 
-
+  // REEMPLAZA ESTO CON TU firebaseConfig DEL PASO 1
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -1257,47 +1257,34 @@ img{max-width:100%}
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
       <!-- BOTÓN CORREGIDO -->
-
-       
-
-<button class="btn btn-primary" id="btn-nube" onclick="window.descargarDatosNube && window.descargarDatosNube()">☁️ Descargar resultados (Nube)</button>
-
-<script>
-window.descargarDatosNube = async function() {
-  const btn = document.getElementById("btn-nube");
-  if (!btn) return;
+ <button class="btn btn-primary" id="btn-nube" onclick="
+  const btn = this;
   btn.textContent = 'Descargando...';
   btn.disabled = true;
   
   if (!window.firebaseReady) {
-    alert('Firebase aún se está cargando'); 
-    btn.textContent = '☁️ Descargar resultados (Nube)'; 
-    btn.disabled = false; 
-    return;
+    alert('Firebase aún se está cargando'); btn.textContent = '☁️ Descargar resultados (Nube)'; btn.disabled = false; return;
   }
   
-  try {
-    const m = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+  import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js').then(async (m) => {
     const snapshot = await m.getDocs(m.collection(window.fb_db, 'alumnos'));
     const alumnos = [];
     snapshot.forEach(d => alumnos.push(d.data()));
     
     if (!alumnos.length) {
-      alert('No hay datos en la nube'); 
-      btn.textContent = '☁️ Descargar resultados (Nube)'; 
-      btn.disabled = false; 
-      return;
+      alert('No hay datos en la nube'); btn.textContent = '☁️ Descargar resultados (Nube)'; btn.disabled = false; return;
     }
     
     alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
     
     // 1. Tabla de Alumnos
-    let html = `<table class="table mt-3" style="background:var(--bg-panel);"><thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th></tr></thead><tbody>`;
+    let html = `&lt;table class='table mt-3' style='background:var(--bg-panel);'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Alumno&lt;/th&gt;&lt;th&gt;Nivel&lt;/th&gt;&lt;th&gt;XP&lt;/th&gt;&lt;th&gt;Resueltas&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
     alumnos.forEach(a => {
-      html += `<tr><td class="fw-600">${a.nombre}</td><td>${a.nivel} (${a.rango})</td><td>${a.xp}</td><td>${a.incidenciasResueltas}</td></tr>`;
+      html += `&lt;tr&gt;&lt;td class='fw-600'&gt;${a.nombre}&lt;/td&gt;&lt;td&gt;${a.nivel} (${a.rango})&lt;/td&gt;&lt;td&gt;${a.xp}&lt;/td&gt;&lt;td&gt;${a.incidenciasResueltas}&lt;/td&gt;&lt;/tr&gt;`;
     });
-    html += `</tbody></table>`;
-    const root = document.querySelector('[data-region="teacher-participants"]');
+    html += `&lt;/tbody&gt;&lt;/table&gt;`;
+    
+    const root = document.querySelector('[data-region=&quot;teacher-participants&quot;]');
     if (root) root.innerHTML = html;
     
     // 2. Tabla de Errores
@@ -1311,35 +1298,31 @@ window.descargarDatosNube = async function() {
     });
     
     const erroresArr = Object.entries(totalErrores).sort((a, b) => b[1] - a[1]);
-    let errHtml = `<table class="table"><thead><tr><th>Categoría</th><th>Fallos</th></tr></thead><tbody>`;
+    let errHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Categoría&lt;/th&gt;&lt;th&gt;Fallos&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
     if (erroresArr.length === 0) {
-      errHtml += `<tr><td colspan="2" class="text-mute">Ningún error registrado</td></tr>`;
+      errHtml += `&lt;tr&gt;&lt;td colspan='2' class='text-mute'&gt;Ningún error registrado&lt;/td&gt;&lt;/tr&gt;`;
     } else {
       erroresArr.forEach(e => {
-        errHtml += `<tr><td class="fw-600">${e[0].toUpperCase()}</td><td><span class="chip danger">${e[1]} fallos</span></td></tr>`;
+        errHtml += `&lt;tr&gt;&lt;td class='fw-600'&gt;${e[0].toUpperCase()}&lt;/td&gt;&lt;td&gt;&lt;span class='chip danger'&gt;${e[1]} fallos&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;`;
       });
     }
-    errHtml += `</tbody></table>`;
-    const errRoot = document.querySelector('[data-region="teacher-errors"]');
+    errHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
+    
+    const errRoot = document.querySelector('[data-region=&quot;teacher-errors&quot;]');
     if (errRoot) errRoot.innerHTML = errHtml;
 
     // 3. Tabla de Historial
-      // 3. Tabla de Historial
     let todasLasIncidencias = [];
     alumnos.forEach(a => {
       if (a.historialReciente && Array.isArray(a.historialReciente)) {
         a.historialReciente.forEach(h => {
-          // Leemos el error directamente de la incidencia
-          let errorAsociado = h.errorDetallado || "Ninguno";
-          
           todasLasIncidencias.push({
             tecnico: a.nombre,
             incidencia: h.incidentId,
             titulo: h.title,
             puntuacion: h.score,
             exito: h.success,
-            fecha: h.at,
-            errores: errorAsociado
+            fecha: h.at
           });
         });
       }
@@ -1347,45 +1330,40 @@ window.descargarDatosNube = async function() {
 
     todasLasIncidencias.sort((a, b) => b.fecha - a.fecha);
 
-    let histHtml = `<table class="table"><thead><tr><th>Técnico</th><th>Incidencia</th><th>Resultado</th><th>Puntuación</th><th>Errores Cometidos</th></tr></thead><tbody>`;
+    let histHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Técnico&lt;/th&gt;&lt;th&gt;Incidencia&lt;/th&gt;&lt;th&gt;Resultado&lt;/th&gt;&lt;th&gt;Puntuación&lt;/th&gt;&lt;th&gt;Fecha&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
+    
     if (todasLasIncidencias.length === 0) {
-      histHtml += `<tr><td colspan="5" class="text-mute">No hay historial registrado</td></tr>`;
+      histHtml += `&lt;tr&gt;&lt;td colspan='5' class='text-mute'&gt;No hay historial registrado&lt;/td&gt;&lt;/tr&gt;`;
     } else {
       todasLasIncidencias.slice(0, 50).forEach(h => {
-        const fechaStr = h.fecha ? new Date(h.fecha).toLocaleString() : "-";
-        const estadoBadge = h.exito ? `<span class="chip ok">Resuelta</span>` : `<span class="chip danger">Fallida</span>`;
-        let errStr = "Ninguno";
-        if (h.errores !== "Ninguno") {
-           errStr = `<div class="text-sm" style="color:var(--danger);margin-bottom:4px">${h.errores}</div>`;
-        }
-        histHtml += `<tr>
-          <td class="fw-600">${h.tecnico}</td>
-          <td>${h.incidencia} <span class="text-mute text-sm">(${h.titulo || ''})</span></td>
-          <td>${estadoBadge}</td>
-          <td class="text-mono">${h.puntuacion} pts</td>
-          <td>${errStr}</td>
-        </tr>`;
+        const fechaStr = h.fecha ? new Date(h.fecha).toLocaleString() : '-';
+        const estadoBadge = h.exito 
+          ? `&lt;span class='chip ok'&gt;Resuelta&lt;/span&gt;` 
+          : `&lt;span class='chip danger'&gt;Fallida&lt;/span&gt;`;
+          
+        histHtml += `&lt;tr&gt;
+          &lt;td class='fw-600'&gt;${h.tecnico}&lt;/td&gt;
+          &lt;td&gt;${h.incidencia} &lt;span class='text-mute text-sm'&gt;(${h.titulo || ''})&lt;/span&gt;&lt;/td&gt;
+          &lt;td&gt;${estadoBadge}&lt;/td&gt;
+          &lt;td class='text-mono'&gt;${h.puntuacion} pts&lt;/td&gt;
+          &lt;td class='text-mute text-sm'&gt;${fechaStr}&lt;/td&gt;
+        &lt;/tr&gt;`;
       });
     }
-    histHtml += `</tbody></table>`;
-    const histRoot = document.querySelector('[data-region="teacher-history"]');
+    histHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
+
+    const histRoot = document.querySelector('[data-region=&quot;teacher-history&quot;]');
     if (histRoot) histRoot.innerHTML = histHtml;
 
     btn.textContent = '✅ Datos descargados';
     btn.className = 'btn btn-success';
     btn.disabled = false;
-    
-  } catch (e) {
-    alert('Error al descargar: ' + e.message);
+  }).catch(e => {
+    alert('Error: ' + e.message);
     btn.textContent = '☁️ Descargar resultados (Nube)';
     btn.disabled = false;
-  }
-};
-</script>
-
-
-
-       
+  });
+">☁️ Descargar resultados (Nube)</button>
     </div>
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
     
@@ -6105,7 +6083,7 @@ const UI = (function(){
         ]
       });
     });
-  } // <-- CIERRE CORRECTO DE LA FUNCIÓN renderStats
+  }
 
   /* ============================================================
      VISTA: PANEL DOCENTE
@@ -6438,16 +6416,10 @@ const UI = (function(){
       ]);
       const cb = label.querySelector("input");
       cb.checked = selected;
-       
       cb.addEventListener("change", () => {
         const r = ENGINE.selectHypothesis(s, h.id);
-        if (r.ok) { 
-          label.classList.toggle("selected", cb.checked); 
-          refresh(); 
-          SESSION.save(s); 
-        }
+        if (r.ok){ label.classList.toggle("selected", cb.checked); refresh(); SESSION.save(s); }
       });
-       
       wrap.appendChild(label);
     });
     refresh();
@@ -6768,8 +6740,6 @@ const UI = (function(){
         advance("fix");
       }}));
     } 
-
-    
     else if (s.phase === "fix"){
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Confirmar diagnóstico y reparación", onclick: () => {
         const causeId = $('[data-region="fix-cause"]').value;
@@ -6782,24 +6752,6 @@ const UI = (function(){
         
         const just = $('[data-region="fix-justify"]').value;
         const r = ENGINE.submitFix(s, causeId, repairId, just);
-        
-        // --- GUARDAR EL ERROR DIRECTAMENTE EN EL PERFIL (A PRUEBA DE BALAS) ---
-        if (!r.diagOk || !r.repairOk) {
-          const causaTexto = $('[data-region="fix-cause"]').options[$('[data-region="fix-cause"]').selectedIndex].text;
-          const repairTexto = $('[data-region="fix-repair"]').options[$('[data-region="fix-repair"]').selectedIndex].text;
-          const textoError = `Causa: "${causaTexto}" | Reparación: "${repairTexto}"`;
-          
-          // Lo guardamos en el perfil inmediatamente
-          const profile = PROFILE.get();
-          // Buscamos el registro de esta incidencia en el historial y le añadimos el error
-          const histItem = profile.history.find(h => h.incidentId === s.incidentId);
-          if (histItem) {
-            histItem.errorDetallado = textoError;
-            PROFILE.persist(); // Guardamos en LocalStorage
-          }
-        }
-        // ----------------------------------------------------------------------
-
         SESSION.save(s);
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
         
@@ -6811,56 +6763,44 @@ const UI = (function(){
           renderIncident($("#view-root"));
         }
       }}));
-    }  
+    } 
     else if (s.phase === "verify"){
       // Se maneja en la vista
     } 
-
-           else if (s.phase === "document"){
+        else if (s.phase === "document"){
       wrap.appendChild(el("button", { class:"btn btn-ghost", text:"Imprimir informe", onclick: () => REPORTS.print() }));
       wrap.appendChild(el("button", { class:"btn btn-success btn-lg", text:"Finalizar incidencia", onclick: () => {
         
         // 1. Terminar la sesión normal
         const result = SESSION.finish(s);
         
-        // 2. GUARDADO EN FIREBASE CON TODOS LOS DATOS
+        // 2. FORZAR GUARDADO EN FIREBASE AQUÍ MISMO
         const techName = PROFILE.stats().techName;
         if (window.firebaseReady && techName && techName !== "Técnico") {
-          
-          // Calculamos los errores generales
-          const errores = {};
-          PROFILE.stats().history.filter(h => !h.success).forEach(h => {
-            errores[h.category] = (errores[h.category] || 0) + 1;
-          });
-
-                  const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
-          const dataToSave = {
+          const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
+          window.fb_setDoc(docRef, {
             nombre: techName,
             ultimaActualizacion: new Date().toISOString(),
             xp: PROFILE.stats().xp,
             nivel: PROFILE.stats().level,
             rango: PROFILE.stats().rankName,
             incidenciasResueltas: PROFILE.stats().resolved,
-            // AHORA ENVIAMOS EL HISTORIAL COMPLETO (que ya contiene el error dentro de cada incidencia)
-            historialReciente: PROFILE.stats().history.slice(0, 10), 
             ultimaIncidencia: s.incidentId,
             puntuacion: result.final,
-            exito: result.success,
-            erroresPorCategoria: errores
-          };
-
-          window.fb_setDoc(docRef, dataToSave, { merge: true })
-            .then(() => console.log("✅ Guardado en Firebase con todos los campos:", techName))
-            .catch((e) => console.error("❌ Error Firebase:", e.message));
+            exito: result.success
+          }, { merge: true })
+          .then(() => console.log("✅ Guardado en Firebase:", techName))
+          .catch(e => console.error("❌ Error Firebase:", e.message));
         }
-        // -------------------------------------
 
+        // 3. Limpiar y mostrar resultados
         state.session = null;
         stopTimer();
         refreshTopbar();
         showResult(inc, s, result);
       }}));
     }
+  }
 
   function advance(target){
     const s = state.session;
@@ -6939,11 +6879,13 @@ const UI = (function(){
      BINDINGS GLOBALES + BOOTSTRAP
      ============================================================ */
   function bindGlobalEvents(){
+    /* Navegación */
     $$(".nav-item").forEach(btn => {
       btn.addEventListener("click", () => goto(btn.dataset.view));
     });
     $("#btn-menu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
 
+    /* Delegación para data-action="goto-view" */
     document.addEventListener("click", (e) => {
       const t = e.target.closest("[data-action]");
       if (!t) return;
@@ -6963,6 +6905,7 @@ const UI = (function(){
     refreshTopbar();
     bindGlobalEvents();
 
+    /* Reanudar sesión activa si existe */
     const active = SESSION.resume();
     if (active){
       state.session = active;
@@ -6972,12 +6915,14 @@ const UI = (function(){
       goto("dashboard");
     }
 
+    /* Sincronización entre pestañas */
     window.addEventListener("storage", (e) => {
       if (e.key && e.key.indexOf("itsc.") === 0){
         refreshTopbar();
       }
     });
 
+    /* Persistir sesión cada 5 segundos */
     setInterval(() => {
       if (state.session && !state.session.finished) SESSION.save(state.session);
     }, 5000);
@@ -7000,6 +6945,1096 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 });
+
+/* ============================================================
+   BLOQUE 7 — EDITOR DE INCIDENCIAS PERSONALIZADAS (v3 corregido)
+   ============================================================ */
+
+/* ============================================================
+   7.1. STORAGE custom
+   ============================================================ */
+(function extendStorage(){
+  const KEY_CUSTOM = "itsc.customIncidents.v1";
+
+  STORAGE.loadCustomIncidents = function(){
+    try {
+      const raw = localStorage.getItem(KEY_CUSTOM);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch(e){ return []; }
+  };
+
+  STORAGE.saveCustomIncidents = function(arr){
+    try { localStorage.setItem(KEY_CUSTOM, JSON.stringify(arr)); return true; }
+    catch(e){ return false; }
+  };
+
+  STORAGE.deleteCustomIncident = function(id){
+    const arr = STORAGE.loadCustomIncidents().filter(x => x.id !== id);
+    return STORAGE.saveCustomIncidents(arr);
+  };
+})();
+
+
+/* ============================================================
+   7.2. CUSTOM_INCIDENTS
+   ============================================================ */
+const CUSTOM_INCIDENTS = (function(){
+  let cache = null;
+  function reload(){
+    cache = {};
+    STORAGE.loadCustomIncidents().forEach(inc => {
+      if (inc && inc.id) cache[inc.id] = inc;
+    });
+    return cache;
+  }
+  function ensure(){ if (!cache) reload(); return cache; }
+  return {
+    reload,
+    get: (id) => { ensure(); return cache[id] || null; },
+    list: () => { ensure(); return Object.values(cache); },
+    has: (id) => { ensure(); return !!cache[id]; },
+    allIds: () => { ensure(); return Object.keys(cache); }
+  };
+})();
+
+
+/* ============================================================
+   7.3. getIncident unificado + parche ENGINE
+   ============================================================ */
+const getIncident = function(id){
+  return CUSTOM_INCIDENTS.get(id) || INCIDENTS[id] || null;
+};
+
+(function patchEngineFindIncident(){
+  const original = ENGINE.findIncident;
+  ENGINE.findIncident = function(id){
+    const inc = getIncident(id);
+    if (inc) return inc;
+    return original.call(ENGINE, id);
+  };
+})();
+
+
+
+
+/* ============================================================
+   7.4. Parche PROFILE.recordIncident para incidencias custom
+   ============================================================ */
+(function patchProfileRecord(){
+  const originalRecord = PROFILE.recordIncident;
+
+  PROFILE.recordIncident = function(session, scoringResult){
+    const inc = getIncident(session.incidentId);
+    if (!inc) return null;
+
+    const isCustom = !INCIDENTS[session.incidentId];
+
+    if (isCustom){
+      try { INCIDENTS[session.incidentId] = inc; } catch(e){}
+    }
+
+    if (isCustom && !INCIDENTS[session.incidentId]){
+      const st = PROFILE.get();
+      st.counters.totalIncidents++;
+      st.counters.totalScore += scoringResult.final;
+      st.counters.totalSeconds += session.elapsedSec;
+      if (scoringResult.final > st.counters.bestScore) st.counters.bestScore = scoringResult.final;
+
+      const cat = st.byCategory[inc.category] || { done:0, ok:0, score:0 };
+      cat.done++; cat.score += scoringResult.final;
+      if (scoringResult.success) cat.ok++;
+      st.byCategory[inc.category] = cat;
+
+      if (scoringResult.success){
+        st.counters.incidentsResolved++;
+        st.counters.currentStreak++;
+        if (st.counters.currentStreak > st.counters.bestStreak) st.counters.bestStreak = st.counters.currentStreak;
+      } else {
+        st.counters.incidentsFailed++;
+        st.counters.currentStreak = 0;
+      }
+
+      st.history.unshift({
+        incidentId: inc.id, category: inc.category, title: inc.title,
+        score: scoringResult.final, success: scoringResult.success,
+        seconds: session.elapsedSec, at: Date.now(), mode: session.mode
+      });
+      if (st.history.length > 50) st.history.length = 50;
+
+      const xp = Math.round(scoringResult.final / 2);
+      st.tech.xp += xp;
+      st.tech.level = PLAYER.rankForXp(st.tech.xp).level;
+      st.tech.rankName = PLAYER.rankForXp(st.tech.xp).name;
+      st.tech.credits += Math.floor(scoringResult.final / 10);
+
+      PROFILE.persist();
+      return { xpGained: xp, creditsGained: Math.floor(scoringResult.final / 10) };
+    }
+
+    const result = originalRecord.call(PROFILE, session, scoringResult);
+    if (isCustom) { try { delete INCIDENTS[session.incidentId]; } catch(e){} }
+    return result;
+  };
+})();
+     
+/* ============================================================
+   7.5. Validación
+   ============================================================ */
+function validateCustomIncident(inc){
+  const errs = [];
+  if (!inc.id || !/^IT-C-[A-Z0-9]{3,12}$/.test(inc.id)) errs.push("ID formato IT-C-XXX.");
+  if (!inc.title || inc.title.trim().length < 5) errs.push("Título requerido.");
+  if (!inc.description || inc.description.trim().length < 10) errs.push("Descripción requerida.");
+  if (!inc.hypotheses || !inc.hypotheses.some(h => h.correct)) errs.push("Falta hipótesis correcta.");
+  if (!inc.tests || !inc.tests.some(t => t.relevant)) errs.push("Falta prueba relevante.");
+  if (!inc.rootCause || !inc.rootCause.text) errs.push("Falta causa raíz.");
+  if (!inc.repairs || !inc.repairs.some(r => r.correct)) errs.push("Falta reparación correcta.");
+  if (!inc.verification || !inc.verification.tests.some(v => v.correct)) errs.push("Falta verificación correcta.");
+  if (!inc.explanation || inc.explanation.trim().length < 20) errs.push("Falta explicación.");
+  return errs;
+}
+
+
+/* ============================================================
+   7.6. EDITOR
+   ============================================================ */
+const EDITOR = (function(){
+  let draft = null;
+  let editMode = false;
+
+  function nextId(){
+    const existing = new Set(CUSTOM_INCIDENTS.allIds().concat(INCIDENT_IDS));
+    let n = 1;
+    while (existing.has("IT-C-" + String(n).padStart(3,"0"))) n++;
+    return "IT-C-" + String(n).padStart(3,"0");
+  }
+
+  function newDraft(){
+    return {
+      id: nextId(), category: "hardware", title: "", difficulty: "easy",
+      slaMin: 20, priority: "Media", user: "", department: "", equipment: "", os: "Windows 11",
+      description: "", symptoms: [""], context: {},
+      hypotheses: [{ id: "h1", text: "", correct: false }, { id: "h2", text: "", correct: false }, { id: "h3", text: "", correct: false }],
+      tests: [], rootCause: { id: "rc1", text: "" },
+      repairs: [{ id: "r1", text: "", correct: false, incompatibleWith: [] }, { id: "r2", text: "", correct: false, incompatibleWith: [] }],
+      verification: { correctTestId: "v1", tests: [{ id: "v1", text: "", correct: true, outcome: "" }, { id: "v2", text: "", correct: false, outcome: "" }] },
+      explanation: ""
+    };
+  }
+
+  return {
+    getDraft: () => draft,
+    isEditMode: () => editMode,
+    startNew: () => { draft = newDraft(); editMode = false; UI.goto("editor"); },
+    startEdit: (id) => {
+      const inc = CUSTOM_INCIDENTS.get(id);
+      if (inc) { draft = JSON.parse(JSON.stringify(inc)); editMode = true; UI.goto("editor"); }
+    },
+    startDuplicate: (id) => {
+      const inc = INCIDENTS[id] || CUSTOM_INCIDENTS.get(id);
+      if (inc) { draft = JSON.parse(JSON.stringify(inc)); draft.id = nextId(); draft.title += " (copia)"; editMode = false; UI.goto("editor"); }
+    },
+    cancel: () => { draft = null; editMode = false; UI.goto("editor"); },
+    remove: (id) => { STORAGE.deleteCustomIncident(id); CUSTOM_INCIDENTS.reload(); },
+    save: () => {
+      if (!draft) return { ok:false, errors:["No hay borrador"] };
+      draft.symptoms = draft.symptoms.filter(s => s && s.trim());
+      draft.hypotheses = draft.hypotheses.filter(h => h.text && h.text.trim());
+      draft.tests = draft.tests.filter(t => t.toolId && t.result);
+      draft.repairs = draft.repairs.filter(r => r.text && r.text.trim());
+      const errs = validateCustomIncident(draft);
+      if (errs.length) return { ok:false, errors:errs };
+      
+      const list = STORAGE.loadCustomIncidents();
+      const idx = list.findIndex(x => x.id === draft.id);
+      if (idx === -1) list.push(draft); else list[idx] = draft;
+      STORAGE.saveCustomIncidents(list);
+      CUSTOM_INCIDENTS.reload();
+      
+      const res = { ok:true, wasEdit: editMode, id: draft.id };
+      draft = null; editMode = false;
+      return res;
+    },
+    exportJson: () => {
+      const blob = new Blob([JSON.stringify({ customIncidents: STORAGE.loadCustomIncidents() }, null, 2)], { type:"application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = "itsc-custom.json"; a.click();
+    },
+    importJson: (file, onDone) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          const incoming = Array.isArray(data) ? data : (data.customIncidents || []);
+          const existing = STORAGE.loadCustomIncidents();
+          let added = 0;
+          incoming.forEach(inc => {
+            if (!existing.find(x => x.id === inc.id)) { existing.push(inc); added++; }
+          });
+          STORAGE.saveCustomIncidents(existing); CUSTOM_INCIDENTS.reload();
+          onDone({ ok:true, added });
+        } catch(e){ onDone({ ok:false, error:e.message }); }
+      };
+      reader.readAsText(file);
+    }
+  };
+})();
+
+
+/* ============================================================
+   7.7. Helpers UI (Corregido el error de appendChild)
+   ============================================================ */
+const esc = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const catColor = c => ({ hardware:"var(--cat-hardware)", windows:"var(--cat-windows)", software:"var(--cat-software)", network:"var(--cat-network)", security:"var(--cat-security)", peripheral:"var(--cat-peripheral)" }[c] || "var(--accent)");
+const catLabel = c => ({ hardware:"Hardware", windows:"Windows", software:"Software", network:"Redes", security:"Seguridad", peripheral:"Periféricos" }[c] || c);
+
+function getPanel(title){
+  const panel = document.createElement("div");
+  panel.className = "panel";
+  panel.innerHTML = `<div class="panel-head"><span class="panel-title">${title}</span></div><div class="body"></div>`;
+  return { root: panel, body: panel.querySelector(".body") };
+}
+
+function inputField(label, name, val, type="text", ph=""){
+  return `<div class="field"><label>${label}</label><input class="input" type="${type}" name="${name}" value="${esc(val)}" placeholder="${esc(ph)}"></div>`;
+}
+
+function selectField(label, name, val, opts, useTools=false){
+  let html = `<div class="field"><label>${label}</label><select class="select" name="${name}">`;
+  if (useTools) {
+    TOOL_GROUPS.forEach(g => {
+      html += `<optgroup label="${g.label}">`;
+      Object.keys(TOOLS).filter(id => TOOLS[id].group === g.id).forEach(id => {
+        html += `<option value="${id}" ${val===id?'selected':''}>${TOOLS[id].label}</option>`;
+      });
+      html += `</optgroup>`;
+    });
+  } else {
+    opts.forEach(([v,l]) => { html += `<option value="${v}" ${val===v?'selected':''}>${l}</option>`; });
+  }
+  return html + `</select></div>`;
+}
+
+function bindInputs(root, obj, fields){
+  fields.forEach(n => {
+    const i = root.querySelector(`[name="${n}"]`);
+    if(i) i.addEventListener("input", e => obj[n] = e.target.type === "number" ? parseInt(e.target.value) : e.target.value);
+  });
+}
+
+
+/* ============================================================
+   7.8. Render Lista
+   ============================================================ */
+function renderEditorList(root){
+  const wrap = document.createElement("section");
+  wrap.className = "view";
+  wrap.innerHTML = `
+    <div class="view-head">
+      <div><h1 class="view-title">Editor de incidencias</h1><p class="view-sub">Crea incidencias personalizadas.</p></div>
+      <div class="row">
+        <button class="btn btn-ghost btn-sm" data-a="imp">Importar JSON</button>
+        <button class="btn btn-ghost btn-sm" data-a="exp">Exportar JSON</button>
+        <button class="btn btn-primary" data-a="new">Nueva incidencia</button>
+      </div>
+    </div>`;
+
+  const list = STORAGE.loadCustomIncidents();
+  if (!list.length) {
+    wrap.innerHTML += `<div class="panel"><div class="empty"><h3>Sin incidencias</h3><p>Crea una nueva o duplica del banco original.</p></div></div>`;
+  } else {
+    const grid = document.createElement("div");
+    grid.className = "grid grid-3";
+    list.forEach(inc => {
+      const card = document.createElement("div");
+      card.className = "ticket-card";
+      card.style.setProperty("--c", catColor(inc.category));
+      card.innerHTML = `
+        <div class="row-between"><span class="ticket-id">#${inc.id}</span><span class="diff ${inc.difficulty}">${inc.difficulty}</span></div>
+        <div class="ticket-title">${esc(inc.title)}</div>
+        <div class="ticket-meta"><span class="chip cat chip-${inc.category}">${catLabel(inc.category)}</span></div>
+        <div class="ticket-foot"><span class="ticket-sla">${inc.slaMin} min</span>
+        <div class="row"><button class="btn btn-subtle btn-sm" data-edit="${inc.id}">Editar</button><button class="btn btn-danger btn-sm" data-del="${inc.id}">Borrar</button></div></div>`;
+      card.querySelector("[data-edit]").onclick = (e) => { e.stopPropagation(); EDITOR.startEdit(inc.id); };
+      card.querySelector("[data-del]").onclick = (e) => { e.stopPropagation(); if(confirm("¿Borrar?")){ EDITOR.remove(inc.id); window.__openEditor(); } };
+      grid.appendChild(card);
+    });
+    wrap.appendChild(grid);
+  }
+
+  const dup = document.createElement("div");
+  dup.className = "panel mt-4";
+  dup.innerHTML = `<div class="panel-head"><span class="panel-title">Duplicar original</span></div><div class="grid grid-3 mt-3" id="dup-list"></div>`;
+  const dl = dup.querySelector("#dup-list");
+  INCIDENT_IDS.forEach(id => {
+    const b = document.createElement("button");
+    b.className = "btn btn-ghost btn-sm"; b.style.textAlign = "left";
+    b.innerHTML = `<span class="text-mono">#${id}</span> <span class="text-dim" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(INCIDENTS[id].title)}</span>`;
+    b.onclick = () => EDITOR.startDuplicate(id);
+    dl.appendChild(b);
+  });
+  wrap.appendChild(dup);
+  root.appendChild(wrap);
+
+  wrap.querySelector('[data-a="new"]').onclick = () => EDITOR.startNew();
+  wrap.querySelector('[data-a="exp"]').onclick = () => EDITOR.exportJson();
+  wrap.querySelector('[data-a="imp"]').onclick = () => {
+    const i = document.createElement("input"); i.type="file"; i.accept=".json";
+    i.onchange = () => { if(i.files[0]) EDITOR.importJson(i.files[0], r => { if(r.ok){ window.__openEditor(); } }); };
+    i.click();
+  };
+}
+
+
+     /* ============================================================
+   7.9. Render Formulario (v5 - Corrección de selectores)
+   ============================================================ */
+function renderEditorForm(root, d){
+  const wrap = document.createElement("section");
+  wrap.className = "view";
+  wrap.innerHTML = `
+    <div class="view-head">
+      <div><h1 class="view-title">${EDITOR.isEditMode()?'Editar':'Nueva'} incidencia <span class="text-mono">#${d.id}</span></h1></div>
+      <div class="row">
+        <button class="btn btn-ghost" data-a="cancel">Cancelar</button>
+        <button class="btn btn-primary" data-a="save">Guardar</button>
+      </div>
+    </div>`;
+  
+  const form = document.createElement("div");
+  form.className = "col"; form.style.gap = "16px";
+
+  // 1. Ticket
+  const s1 = getPanel("Datos del ticket");
+  s1.body.innerHTML = `
+    <div class="grid grid-2">
+      ${inputField("ID", "id", d.id)} ${inputField("Título *", "title", d.title)}
+      ${selectField("Categoría", "category", d.category, [["hardware","Hardware"],["windows","Windows"],["software","Software"],["network","Redes"],["security","Seguridad"],["peripheral","Periféricos"]])}
+      ${selectField("Dificultad", "difficulty", d.difficulty, [["easy","Fácil"],["medium","Media"],["hard","Difícil"]])}
+      ${inputField("SLA (min)", "slaMin", d.slaMin, "number")} ${inputField("Prioridad", "priority", d.priority)}
+      ${inputField("Usuario", "user", d.user)} ${inputField("Departamento", "department", d.department)}
+      ${inputField("Equipo", "equipment", d.equipment)} ${inputField("SO", "os", d.os)}
+    </div>
+    <div class="field mt-3"><label>Descripción *</label><textarea class="textarea" id="desc" rows="3">${esc(d.description)}</textarea></div>`;
+  bindInputs(s1.body, d, ["id","title","category","difficulty","slaMin","priority","user","department","equipment","os"]);
+  s1.body.querySelector("#desc").oninput = e => d.description = e.target.value;
+  form.appendChild(s1.root);
+
+  // 2. Síntomas
+  const s2 = getPanel("Síntomas");
+  s2.body.innerHTML = `<div class="col" id="sym-list"></div><button type="button" class="btn btn-subtle btn-sm mt-2" id="add-sym">+ Añadir síntoma</button>`;
+  const renderSyms = () => {
+    const box = s2.body.querySelector("#sym-list"); box.innerHTML = "";
+    d.symptoms.forEach((sym, i) => {
+      const r = document.createElement("div"); r.className = "row";
+      r.innerHTML = `<input class="input grow" value="${esc(sym)}"><button type="button" class="btn btn-danger btn-sm">×</button>`;
+      const inputs = r.querySelectorAll("input");
+      if(inputs.length > 0) inputs[0].oninput = e => d.symptoms[i] = e.target.value;
+      r.querySelector("button").onclick = () => { d.symptoms.splice(i,1); renderSyms(); };
+      box.appendChild(r);
+    });
+  };
+  s2.body.querySelector("#add-sym").onclick = () => { d.symptoms.push(""); renderSyms(); };
+  renderSyms(); form.appendChild(s2.root);
+
+  // 3. Hipótesis
+  const s3 = getPanel("Hipótesis (mín. 3, marca la correcta)");
+  s3.body.innerHTML = `<div class="col" id="hyp-list"></div><button type="button" class="btn btn-subtle btn-sm mt-2" id="add-hyp">+ Añadir</button>`;
+  const renderHyps = () => {
+    const box = s3.body.querySelector("#hyp-list"); box.innerHTML = "";
+    d.hypotheses.forEach((h, i) => {
+      const r = document.createElement("div"); r.className = "row";
+      r.innerHTML = `<span class="text-mono" style="width:24px">${h.id}</span>
+        <input class="input grow" value="${esc(h.text)}">
+        <label class="switch"><input type="checkbox" ${h.correct?'checked':''}><span class="switch-track"></span></label>
+        <button type="button" class="btn btn-danger btn-sm">×</button>`;
+      const inputs = r.querySelectorAll("input");
+      if(inputs.length >= 2) {
+        inputs[0].oninput = e => h.text = e.target.value;
+        inputs[1].onchange = e => h.correct = e.target.checked;
+      }
+      r.querySelector("button").onclick = () => { d.hypotheses.splice(i,1); renderHyps(); };
+      box.appendChild(r);
+    });
+  };
+  s3.body.querySelector("#add-hyp").onclick = () => { d.hypotheses.push({id:"h"+(d.hypotheses.length+1),text:"",correct:false}); renderHyps(); };
+  renderHyps(); form.appendChild(s3.root);
+
+  // 4. Pruebas
+  const s4 = getPanel("Pruebas (Herramientas)");
+  s4.body.innerHTML = `<div class="col" id="test-list"></div><button type="button" class="btn btn-subtle btn-sm mt-2" id="add-test">+ Añadir prueba</button>`;
+  const renderTests = () => {
+    const box = s4.body.querySelector("#test-list"); box.innerHTML = "";
+    d.tests.forEach((t, i) => {
+      const b = document.createElement("div"); b.className = "panel"; b.style.background = "var(--bg-input)";
+      b.innerHTML = `
+        <div class="row-between mb-2"><strong>Prueba ${i+1}</strong><button type="button" class="btn btn-danger btn-sm" id="del-${i}">×</button></div>
+        <div class="grid grid-2">
+          ${selectField("Herramienta", "tool-"+i, t.toolId, [], true)}
+          ${selectField("Estado", "stat-"+i, t.status, [["pos","Positivo"],["neg","Negativo"],["neu","Neutro"]])}
+          ${inputField("Coste (s)", "time-"+i, t.timeCost, "number")}
+          <div class="field"><label>Relevancia</label><label class="row"><input type="checkbox" id="rel-${i}" ${t.relevant?'checked':''}> Relevante</label></div>
+        </div>
+        <div class="field mt-2"><label>Resultado</label><textarea class="textarea" id="res-${i}">${esc(t.result)}</textarea></div>
+        <div class="field mt-2"><label>Interpretación</label><textarea class="textarea" id="int-${i}">${esc(t.interpretation)}</textarea></div>`;
+      const toolSel = b.querySelector(`[name="tool-${i}"]`);
+      if(toolSel) toolSel.onchange = e => t.toolId = e.target.value;
+      const statSel = b.querySelector(`[name="stat-${i}"]`);
+      if(statSel) statSel.onchange = e => t.status = e.target.value;
+      const timeInp = b.querySelector(`[name="time-${i}"]`);
+      if(timeInp) timeInp.oninput = e => t.timeCost = parseInt(e.target.value)||0;
+      const relCb = b.querySelector(`#rel-${i}`);
+      if(relCb) relCb.onchange = e => t.relevant = e.target.checked;
+      const resTa = b.querySelector(`#res-${i}`);
+      if(resTa) resTa.oninput = e => t.result = e.target.value;
+      const intTa = b.querySelector(`#int-${i}`);
+      if(intTa) intTa.oninput = e => t.interpretation = e.target.value;
+      
+      b.querySelector(`#del-${i}`).onclick = () => { d.tests.splice(i,1); renderTests(); };
+      box.appendChild(b);
+    });
+  };
+  s4.body.querySelector("#add-test").onclick = () => { d.tests.push({toolId:"",result:"",interpretation:"",status:"neu",relevant:false,timeCost:20}); renderTests(); };
+  renderTests(); form.appendChild(s4.root);
+
+  // 5. Fix
+  const s5 = getPanel("Causa raíz y reparaciones");
+  s5.body.innerHTML = `
+    <div class="field"><label>Causa raíz *</label><input class="input" id="rc" value="${esc(d.rootCause.text)}"></div>
+    <div class="row-between mt-3 mb-2"><label>Reparaciones</label><button type="button" class="btn btn-subtle btn-sm" id="add-rep">+ Añadir</button></div>
+    <div class="col" id="rep-list"></div>`;
+  s5.body.querySelector("#rc").oninput = e => d.rootCause.text = e.target.value;
+  const renderReps = () => {
+    const box = s5.body.querySelector("#rep-list"); box.innerHTML = "";
+    d.repairs.forEach((r, i) => {
+      const row = document.createElement("div"); row.className = "row";
+      row.innerHTML = `<input class="input grow" value="${esc(r.text)}"><label class="switch"><input type="checkbox" ${r.correct?'checked':''}><span class="switch-track"></span></label><button type="button" class="btn btn-danger btn-sm">×</button>`;
+      const inputs = row.querySelectorAll("input");
+      if(inputs.length >= 2) {
+        inputs[0].oninput = e => r.text = e.target.value;
+        inputs[1].onchange = e => r.correct = e.target.checked;
+      }
+      row.querySelector("button").onclick = () => { d.repairs.splice(i,1); renderReps(); };
+      box.appendChild(row);
+    });
+  };
+  s5.body.querySelector("#add-rep").onclick = () => { d.repairs.push({id:"r"+(d.repairs.length+1),text:"",correct:false,incompatibleWith:[]}); renderReps(); };
+  renderReps(); form.appendChild(s5.root);
+
+  // 6. Verificación
+  const s6 = getPanel("Verificación");
+  s6.body.innerHTML = `<div class="col" id="ver-list"></div><button type="button" class="btn btn-subtle btn-sm mt-2" id="add-ver">+ Añadir</button>`;
+  const renderVers = () => {
+    const box = s6.body.querySelector("#ver-list"); box.innerHTML = "";
+    d.verification.tests.forEach((v, i) => {
+      const row = document.createElement("div"); row.className = "row";
+      row.innerHTML = `<input class="input grow" value="${esc(v.text)}"><label class="switch"><input type="checkbox" ${v.correct?'checked':''}><span class="switch-track"></span></label><button type="button" class="btn btn-danger btn-sm">×</button>`;
+      const inputs = row.querySelectorAll("input");
+      if(inputs.length >= 2) {
+        inputs[0].oninput = e => v.text = e.target.value;
+        inputs[1].onchange = e => {
+          if(e.target.checked) d.verification.tests.forEach(x => x.correct = false);
+          v.correct = e.target.checked; renderVers();
+        };
+      }
+      row.querySelector("button").onclick = () => { d.verification.tests.splice(i,1); renderVers(); };
+      box.appendChild(row);
+    });
+  };
+  s6.body.querySelector("#add-ver").onclick = () => { d.verification.tests.push({id:"v"+(d.verification.tests.length+1),text:"",correct:false,outcome:""}); renderVers(); };
+  renderVers(); form.appendChild(s6.root);
+
+  // 7. Explicación
+  const s7 = getPanel("Explicación didáctica");
+  s7.body.innerHTML = `<textarea class="textarea" id="exp" rows="4">${esc(d.explanation)}</textarea>`;
+  s7.body.querySelector("#exp").oninput = e => d.explanation = e.target.value;
+  form.appendChild(s7.root);
+
+  wrap.appendChild(form);
+  root.appendChild(wrap);
+
+  wrap.querySelector('[data-a="cancel"]').onclick = () => { if(confirm("¿Descartar?")) EDITOR.cancel(); };
+  wrap.querySelector('[data-a="save"]').onclick = () => {
+    const res = EDITOR.save();
+    if(!res.ok) UI.toast("No se puede guardar", res.errors.join(" · "), "danger");
+    else { UI.toast("Guardada", "", "ok"); window.__openEditor(); }
+  };
+}
+
+/* ============================================================
+   7.10. Bootstrap, menú y Autorreparación (v4 definitiva)
+   ============================================================ */
+function renderEditorView(){
+  const root = document.getElementById("editor-root");
+  if (!root) return;
+  root.innerHTML = "";
+  const draft = EDITOR.getDraft();
+  try {
+    if (draft) renderEditorForm(root, draft);
+    else renderEditorList(root);
+  } catch(err) {
+    console.error(err);
+    root.innerHTML = `<div class="panel" style="border-color:var(--danger)"><h3 class="fw-700">Error</h3><p class="text-dim">${err.message}</p></div>`;
+  }
+}
+window.__renderEditor = renderEditorView;
+
+(function autoFixEditor(){
+  
+  // 1. Inyectar plantilla si el bloque 6 no la tiene
+  if (!document.getElementById("tpl-editor")) {
+    const tpl = document.createElement("template");
+    tpl.id = "tpl-editor";
+    tpl.innerHTML = '<section class="view" data-view="editor"><div id="editor-root"></div></section>';
+    document.body.appendChild(tpl);
+  }
+
+  // 2. Función maestra que pinta la vista sin depender de UI.goto
+  window.__openEditor = function() {
+    const viewRoot = document.getElementById("view-root");
+    if (!viewRoot) return;
+    viewRoot.innerHTML = "";
+    
+    const section = document.createElement("section");
+    section.className = "view";
+    section.innerHTML = `
+      <div class="view-head">
+        <div>
+          <h1 class="view-title">Editor de incidencias</h1>
+          <p class="view-sub">Crea y gestiona incidencias personalizadas.</p>
+        </div>
+      </div>
+      <div id="editor-root"></div>`;
+    viewRoot.appendChild(section);
+
+    // Actualizar topbar
+    const t1 = document.getElementById("topbar-title");
+    const t2 = document.getElementById("topbar-crumbs");
+    if(t1) t1.textContent = "Editor de incidencias";
+    if(t2) t2.textContent = "Crea y gestiona incidencias personalizadas";
+    
+    // Marcar botón como activo
+    document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === "editor"));
+    
+    // Cerrar menú en móvil
+    if (window.innerWidth <= 900) {
+      const sb = document.getElementById("sidebar");
+      if(sb) sb.classList.remove("open");
+    }
+    
+    renderEditorView();
+  };
+
+  // 3. Forzar la inyección del botón en el menú lateral
+  function injectMenuButton() {
+    const nav = document.getElementById("nav");
+    if (!nav || nav.querySelector('[data-view="editor"]')) return;
+
+    const btn = document.createElement("button");
+    btn.className = "nav-item";
+    btn.dataset.view = "editor";
+    btn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+      <span>Editor de incidencias</span>`;
+    
+    btn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.__openEditor();
+    };
+
+    // Insertarlo antes de "Configuración"
+    const groups = nav.querySelectorAll(".nav-group");
+    const systemGroup = groups[groups.length - 1];
+    const settingsBtn = systemGroup.querySelector('[data-view="settings"]');
+    if (systemGroup) {
+      if (settingsBtn) systemGroup.insertBefore(btn, settingsBtn);
+      else systemGroup.appendChild(btn);
+    }
+  }
+
+  // Ejecutar inyección del menú (con un pequeño delay por si el DOM carga después)
+  setTimeout(injectMenuButton, 100);
+  setTimeout(injectMenuButton, 500); // refuerzo
+
+  // 4. Parchear las llamadas de EDITOR para que usen __openEditor
+  const sn = EDITOR.startNew, se = EDITOR.startEdit, sd = EDITOR.startDuplicate, sc = EDITOR.cancel;
+  EDITOR.startNew = () => { sn(); window.__openEditor(); };
+  EDITOR.startEdit = (id) => { se(id); window.__openEditor(); };
+  EDITOR.startDuplicate = (id) => { sd(id); window.__openEditor(); };
+  EDITOR.cancel = () => { sc(); window.__openEditor(); };
+
+})();renderPhaseActions
+
+/* ============================================================
+   SINCRONIZACIÓN FINAL CON FIREBASE (v2 - Espera activa)
+   ============================================================ */
+(function syncFirebaseAlFinal() {
+  const originalSave = PROFILE.recordIncident;
+
+  PROFILE.recordIncident = function(session, scoringResult) {
+    const result = originalSave.call(PROFILE, session, scoringResult);
+
+    let intentos = 0;
+    const interval = setInterval(() => {
+      intentos++;
+      const techName = PROFILE.stats().techName;
+      
+      if (window.firebaseReady && techName && techName !== "Técnico") {
+        clearInterval(interval);
+        
+        // Calculamos los errores para enviarlos a la nube
+        const errores = {};
+        PROFILE.stats().history.filter(h => !h.success).forEach(h => {
+          errores[h.category] = (errores[h.category] || 0) + 1;
+        });
+
+        const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
+        const dataToSave = {
+          nombre: techName,
+          ultimaActualizacion: new Date().toISOString(),
+          xp: PROFILE.stats().xp,
+          nivel: PROFILE.stats().level,
+          rango: PROFILE.stats().rankName,
+          incidenciasResueltas: PROFILE.stats().resolved,
+          historialReciente: PROFILE.stats().history.slice(0, 5),
+          ultimaIncidencia: session.incidentId,
+          puntuacion: scoringResult.final,
+          exito: scoringResult.success,
+          erroresPorCategoria: errores
+        };
+
+        window.fb_setDoc(docRef, dataToSave, { merge: true })
+          .then(() => console.log("✅ Guardado en Firebase:", techName))
+          .catch((e) => console.error("❌ Error Firebase:", e.message));
+          
+      } else if (intentos > 50) {
+        clearInterval(interval);
+        console.warn("Firebase no cargó a tiempo o el nombre es 'Técnico'.");
+      }
+    }, 100);
+
+    return result;
+  };
+})();
+  
+
+
+
+/* ============================================================
+   PANEL DOCENTE — LECTURA DESDE FIREBASE (v2 Definitiva)
+   ============================================================ */
+/* ============================================================
+   PANEL DOCENTE — LECTURA DESDE FIREBASE (v3)
+   ============================================================ */
+
+     /* ============================================================
+   PANEL DOCENTE — LECTURA DESDE FIREBASE (v4 - Infalible)
+   ============================================================ */
+/* ============================================================
+   PANEL DOCENTE — LECTURA DESDE FIREBASE (v5 - Definitivo)
+   ============================================================ */
+(function panelDocenteNube() {
+  
+  // Revisamos cada 500ms si estamos en la vista del profesor
+  setInterval(() => {
+    const title = document.getElementById("topbar-title");
+    
+    // Si el título de la barra superior es "Panel docente"...
+    if (title && title.textContent === "Panel docente") {
+      
+      // Buscamos el contenedor de la tabla (el que tiene el ID que usa la app)
+      const root = document.querySelector('[data-region="teacher-participants"]');
+      
+      // Si estamos en el panel, existe el contenedor y NO hemos puesto el botón aún...
+      if (root && !document.getElementById("btn-nube")) {
+        
+        // Creamos el contenedor del botón
+        const contenedor = document.createElement("div");
+        contenedor.id = "contenedor-nube";
+        contenedor.style.marginBottom = "20px";
+        
+        const boton = document.createElement("button");
+        boton.id = "btn-nube";
+        boton.className = "btn btn-primary btn-sm";
+        boton.innerHTML = "☁️ Descargar resultados de la nube";
+        
+        contenedor.appendChild(boton);
+        root.parentNode.insertBefore(contenedor, root);
+
+        // Lógica del botón
+        boton.onclick = async () => {
+          if (!window.firebaseReady) return alert("Firebase aún se está cargando, espera 2 segundos.");
+          
+          boton.textContent = "Descargando...";
+          boton.disabled = true;
+
+          try {
+            const querySnapshot = await window.fbGetDocs(window.fbCollection(window.firebaseDB, "alumnos"));
+            const alumnos = [];
+            querySnapshot.forEach((doc) => alumnos.push(doc.data()));
+            
+            if (!alumnos.length) {
+              alert("No hay datos en la nube todavía.");
+              boton.textContent = "☁️ Descargar resultados de la nube";
+              boton.disabled = false;
+              return;
+            }
+
+            alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
+
+            let html = `<table class="table mt-3" style="background:var(--bg-panel); border-radius:8px;">
+              <thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Última vez</th></tr></thead><tbody>`;
+              
+            alumnos.forEach(a => {
+              const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
+              html += `<tr>
+                <td class="fw-600">${a.nombre || "Sin nombre"}</td>
+                <td>${a.nivel || 1} <span class="text-mute text-sm">(${a.rango || "Técnico"})</span></td>
+                <td class="text-mono">${a.xp || 0}</td>
+                <td>${a.incidenciasResueltas || 0}</td>
+                <td class="text-mute text-sm">${fecha}</td>
+              </tr>`;
+            });
+            html += `</tbody></table>`;
+            
+            // Reemplazamos la lista local por la de la nube
+            root.innerHTML = html;
+            boton.textContent = "✅ Datos actualizados desde la nube";
+            boton.className = "btn btn-success btn-sm";
+            boton.disabled = false;
+            
+          } catch (error) {
+            console.error("Error al leer Firebase:", error);
+            alert("Error de conexión con la base de datos.");
+            boton.textContent = "☁️ Descargar resultados de la nube";
+            boton.disabled = false;
+          }
+        };
+      }
+    }
+  }, 500); // Revisa cada medio segundo
+})();
+
+
+/* ============================================================
+   BOTÓN DEL PANEL DOCENTE (Descarga CSV y Tabla)
+   ============================================================ */
+document.addEventListener("DOMContentLoaded", () => {
+  // Usamos un intervalo para asegurarnos de que el botón ya existe en el HTML
+  setInterval(() => {
+    const btn = document.getElementById("btn-nube");
+    
+    // Si el botón existe y no tiene la función asignada todavía, se la ponemos
+    if (btn && !btn.onclick) {
+      btn.onclick = async function() {
+        if (!window.firebaseReady) {
+          alert("Firebase aún se está cargando, espera 2 segundos.");
+          return;
+        }
+        
+        btn.textContent = "Descargando...";
+        btn.disabled = true;
+
+        try {
+          const querySnapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, "alumnos"));
+          const alumnos = [];
+          querySnapshot.forEach((doc) => alumnos.push(doc.data()));
+          
+          if (!alumnos.length) {
+            alert("No hay datos en la nube todavía.");
+            btn.textContent = "☁️ Descargar resultados (Nube)";
+            btn.disabled = false;
+            return;
+          }
+
+          // 1. Ordenar por XP
+          alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
+
+          // 2. Generar el CSV para descargar en Excel
+          let csv = "Nombre,Nivel,Rango,XP,Resueltas,Última Vez\n";
+          alumnos.forEach(a => {
+            const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
+            csv += `"${a.nombre||''}",${a.nivel||1},"${a.rango||''}",${a.xp||0},${a.incidenciasResueltas||0},"${fecha}"\n`;
+          });
+          
+          // Descargar el archivo CSV
+          const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csv], { type: 'text/csv;charset=utf-8;' }); // BOM para que Excel lea tildes
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "resultados_alumnos.csv";
+          a.click();
+          URL.revokeObjectURL(url);
+
+          // 3. Mostrar la tabla en pantalla
+          let html = `<table class="table mt-3" style="background:var(--bg-panel); border-radius:8px;">
+            <thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Última vez</th></tr></thead><tbody>`;
+            
+          alumnos.forEach(a => {
+            const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
+            html += `<tr>
+              <td class="fw-600">${a.nombre || "Sin nombre"}</td>
+              <td>${a.nivel || 1} <span class="text-mute text-sm">(${a.rango || "Técnico"})</span></td>
+              <td class="text-mono">${a.xp || 0}</td>
+              <td>${a.incidenciasResueltas || 0}</td>
+              <td class="text-mute text-sm">${fecha}</td>
+            </tr>`;
+          });
+          html += `</tbody></table>`;
+          
+          const root = document.querySelector('[data-region="teacher-participants"]');
+          if (root) root.innerHTML = html;
+          
+          btn.textContent = "✅ Datos actualizados (Descargado)";
+          btn.className = "btn btn-success";
+          btn.disabled = false;
+          
+        } catch (error) {
+          console.error("Error al leer Firebase:", error);
+          alert("Error de conexión: " + error.message);
+          btn.textContent = "☁️ Descargar resultados (Nube)";
+          btn.disabled = false;
+        }
+      };
+    }
+  }, 500); // Revisa cada medio segundo si el botón ya cargó en la pantalla
+});
+
+     
+/* ============================================================
+   LÓGICA DE FIREBASE (GUARDAR Y LEER)
+   ============================================================ */
+/* ============================================================
+   LÓGICA DE FIREBASE DEFINITIVA
+   ============================================================ */
+
+/* ============================================================
+   LÓGICA DE FIREBASE DEFINITIVA
+   ============================================================ */
+
+// A) FUNCIÓN PARA EL BOTÓN DEL PANEL DOCENTE
+/* ============================================================
+   CÓDIGO FINAL DE FIREBASE (GUARDAR Y LEER)
+   ============================================================ */
+
+// 1. Función para leer los datos cuando el profesor pulse el botón
+/*window.cargarDatosNube = async function() {
+  const btn = document.getElementById("btn-nube");
+  if (!window.firebaseReady) {
+    alert("Firebase aún se está cargando, espera un momento.");
+    return;
+  }
+  
+  btn.textContent = "Descargando...";
+  btn.disabled = true;
+
+  try {
+    const querySnapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, "alumnos"));
+    const alumnos = [];
+    querySnapshot.forEach((doc) => alumnos.push(doc.data()));
+    
+    if (!alumnos.length) {
+      alert("No hay datos de alumnos en la nube todavía.");
+      btn.textContent = "☁️ Descargar resultados de la nube";
+      btn.disabled = false;
+      return;
+    }
+
+    alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
+    let html = `<table class="table mt-3" style="background:var(--bg-panel); border-radius:8px;">
+      <thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Última vez</th></tr></thead><tbody>`;
+      
+    alumnos.forEach(a => {
+      const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
+      html += `<tr>
+        <td class="fw-600">${a.nombre || "Sin nombre"}</td>
+        <td>${a.nivel || 1} <span class="text-mute text-sm">(${a.rango || "Técnico"})</span></td>
+        <td class="text-mono">${a.xp || 0}</td>
+        <td>${a.incidenciasResueltas || 0}</td>
+        <td class="text-mute text-sm">${fecha}</td>
+      </tr>`;
+    });
+    html += `</tbody></table>`;
+    
+    const root = document.querySelector('[data-region="teacher-participants"]');
+    if (root) root.innerHTML = html;
+    btn.textContent = "✅ Datos actualizados";
+    btn.className = "btn btn-success";
+    btn.disabled = false;
+    
+  } catch (error) {
+    console.error("Error al leer Firebase:", error);
+    alert("Error de conexión: " + error.message);
+    btn.textContent = "☁️ Descargar resultados de la nube";
+    btn.disabled = false;
+  }
+};*/
+
+// 2. Enganchar el guardado cuando la app esté lista
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    if (typeof PROFILE !== "undefined" && typeof PROFILE.recordIncident === "function") {
+      const originalSave = PROFILE.recordIncident;
+
+      PROFILE.recordIncident = function(session, scoringResult) {
+        const result = originalSave.call(PROFILE, session, scoringResult);
+        const techName = PROFILE.stats().techName;
+
+        if (window.firebaseReady && techName && techName !== "Técnico") {
+          const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
+          const dataToSave = {
+            nombre: techName,
+            ultimaActualizacion: new Date().toISOString(),
+            xp: PROFILE.stats().xp,
+            nivel: PROFILE.stats().level,
+            rango: PROFILE.stats().rankName,
+            incidenciasResueltas: PROFILE.stats().resolved,
+            ultimaIncidencia: session.incidentId,
+            puntuacion: scoringResult.final,
+            exito: scoringResult.success
+          };
+
+          window.fb_setDoc(docRef, dataToSave, { merge: true })
+            .then(() => console.log("✅ Guardado automático en Firebase:", techName))
+            .catch((e) => console.error("❌ Error Firebase:", e.message));
+        }
+
+        return result;
+      };
+      console.log("✅ Sistema de guardado automático en Firebase activado.");
+    }
+  }, 1000); // Espera 1 segundo a que todo cargue
+});
+
+/*window.descargarDatosNube = async function() {
+  const btn = document.getElementById("btn-nube");
+  if (!window.firebaseReady) {
+    alert("Firebase aún se está cargando, espera un momento.");
+    return;
+  }
+  
+  btn.textContent = "Descargando...";
+  btn.disabled = true;
+
+  try {
+    const querySnapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, "alumnos"));
+    const alumnos = [];
+    querySnapshot.forEach((doc) => alumnos.push(doc.data()));
+    
+    if (!alumnos.length) {
+      alert("No hay datos en la nube todavía.");
+      btn.textContent = "☁️ Descargar resultados (Nube)";
+      btn.disabled = false;
+      return;
+    }
+
+    alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
+
+    // Generar archivo CSV
+    let csv = "Nombre,Nivel,Rango,XP,Resueltas,Última Vez\n";
+    alumnos.forEach(a => {
+      const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
+      csv += `"${a.nombre||''}",${a.nivel||1},"${a.rango||''}",${a.xp||0},${a.incidenciasResueltas||0},"${fecha}"\n`;
+    });
+    const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "resultados_alumnos.csv";
+    a.click();
+
+    // Generar tabla visual
+    let html = `<table class="table mt-3" style="background:var(--bg-panel); border-radius:8px;">
+      <thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Última vez</th></tr></thead><tbody>`;
+      
+    alumnos.forEach(a => {
+      const fecha = a.ultimaActualizacion ? new Date(a.ultimaActualizacion).toLocaleString() : "-";
+      html += `<tr>
+        <td class="fw-600">${a.nombre || "Sin nombre"}</td>
+        <td>${a.nivel || 1} <span class="text-mute text-sm">(${a.rango || "Técnico"})</span></td>
+        <td class="text-mono">${a.xp || 0}</td>
+        <td>${a.incidenciasResueltas || 0}</td>
+        <td class="text-mute text-sm">${fecha}</td>
+      </tr>`;
+    });
+    html += `</tbody></table>`;
+    
+    const root = document.querySelector('[data-region="teacher-participants"]');
+    if (root) root.innerHTML = html;
+    
+    btn.textContent = "✅ Datos descargados";
+    btn.className = "btn btn-success";
+    btn.disabled = false;
+    
+  } catch (error) {
+    console.error("Error al leer Firebase:", error);
+    alert("Error de conexión: " + error.message);
+    btn.textContent = "☁️ Descargar resultados (Nube)";
+    btn.disabled = false;
+  }
+};*/
+
+/* ============================================================
+   SEGURIDAD DEL PROFESOR (Bloqueo en el enrutador)
+   ============================================================ */
+(function seguridadProfesor() {
+  const PASSWORD = "1111";
+
+  // Guardamos la función original de navegación
+  const originalGoto = UI.goto;
+
+  // La interceptamos
+  UI.goto = function(view, opts) {
+    // Vistas que queremos proteger
+    const vistasProtegidas = ["teacher", "editor"];
+
+    if (vistasProtegidas.includes(view)) {
+      // Si ya se autenticó en esta sesión, le dejamos pasar directamente
+      if (window.__profesorAutenticado === true) {
+        return originalGoto.call(UI, view, opts);
+      }
+
+      // Pedimos la contraseña
+      const pass = prompt("🔒 Zona restringida. Introduce la contraseña del profesor:");
+
+      if (pass === PASSWORD) {
+        window.__profesorAutenticado = true; // Recordamos que ya entró
+        return originalGoto.call(UI, view, opts);
+      } else {
+        if (pass !== null) {
+          alert("❌ Contraseña incorrecta. Acceso denegado.");
+        }
+        return; // Bloqueamos la navegación
+      }
+    }
+
+    // Si no es una vista protegida (ej. Dashboard, Nueva Incidencia), pasa normal
+    return originalGoto.call(UI, view, opts);
+  };
+
+  // Parcheamos también la función del editor para que pida contraseña
+  if (window.__openEditor) {
+    const originalOpen = window.__openEditor;
+    window.__openEditor = function() {
+      if (window.__profesorAutenticado !== true) {
+        const pass = prompt("🔒 Zona restringida. Introduce la contraseña del profesor:");
+        if (pass === PASSWORD) {
+          window.__profesorAutenticado = true;
+        } else {
+          if (pass !== null) alert("❌ Contraseña incorrecta.");
+          return;
+        }
+      }
+      originalOpen();
+    };
+  }
+})();
+     
 </script>
 </body>
 </html>
