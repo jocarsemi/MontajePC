@@ -7939,25 +7939,25 @@ window.addEventListener('load', () => {
   }
 })();
 
-window.descargarDatosNube = async function() {
-  const btn = document.getElementById("btn-nube");
+window.descargarDatosNubeV2 = async function() {
+  const btn = document.getElementById("btn-nube-v2");
   if (!btn) return;
   
   btn.textContent = 'Descargando...';
   btn.disabled = true;
   
-  if (!window.firebaseReady) { alert('Firebase cargando...'); btn.textContent = '☁️ Datos descargados'; btn.disabled = false; return; }
+  if (!window.firebaseReady) { alert('Firebase cargando...'); btn.textContent = '☁️ Descargar resultados (Nube)'; btn.disabled = false; return; }
   
   try {
     const snapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, 'alumnos'));
     const alumnos = [];
     snapshot.forEach(d => alumnos.push(d.data()));
-    if (!alumnos.length) { alert('No hay datos'); btn.textContent = '☁️ Datos descargados'; btn.disabled = false; return; }
+    if (!alumnos.length) { alert('No hay datos'); btn.textContent = '☁️ Descargar resultados (Nube)'; btn.disabled = false; return; }
     
     alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
     window.__alumnosCache = {};
     
-    // 1. Tabla de Alumnos (CON EL BOTÓN DE DETALLES)
+    // 1. Tabla de Alumnos (CON BOTÓN DE DETALLES)
     let html = `<table class="table mt-3"><thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Acción</th></tr></thead><tbody>`;
     alumnos.forEach(a => {
       window.__alumnosCache[a.nombre] = a;
@@ -7966,14 +7966,14 @@ window.descargarDatosNube = async function() {
         <td>${a.nivel || '-'} (${a.rango || '-'})</td>
         <td class="text-mono">${a.xp || 0}</td>
         <td>${a.incidenciasResueltas || 0}</td>
-        <td><button class="btn btn-sm btn-primary" onclick="verDetalleAlumno('${a.nombre}')">Ver Detalles</button></td>
+        <td><button class="btn btn-sm btn-primary" onclick="verDetalleAlumnoV2('${a.nombre}')">Ver Detalles</button></td>
       </tr>`;
     });
     html += `</tbody></table>`;
     const root = document.querySelector('[data-region="teacher-participants"]');
     if (root) root.innerHTML = html;
 
-    // 2. Tabla de Errores por Categoría (LA QUE ESTABA VACÍA)
+    // 2. Tabla de Errores por Categoría
     const totalErrores = {};
     alumnos.forEach(a => {
       if (a.erroresPorCategoria) {
@@ -7993,11 +7993,10 @@ window.descargarDatosNube = async function() {
       });
     }
     errHtml += `</tbody></table>`;
-    
     const errRoot = document.querySelector('[data-region="teacher-errors"]');
     if (errRoot) errRoot.innerHTML = errHtml;
 
-    // 3. Tabla de Historial General (la que va abajo)
+    // 3. Tabla de Historial General
     let histHtml = `<table class="table"><thead><tr><th>Técnico</th><th>Incidencia</th><th>Resultado</th><th>Error</th></tr></thead><tbody>`;
     let hayHistorial = false;
     alumnos.forEach(a => {
@@ -8015,7 +8014,6 @@ window.descargarDatosNube = async function() {
     });
     if (!hayHistorial) histHtml += `<tr><td colspan="4" class="text-mute">No hay historial registrado</td></tr>`;
     histHtml += `</tbody></table>`;
-    
     const histRoot = document.querySelector('[data-region="teacher-history"]');
     if (histRoot) histRoot.innerHTML = histHtml;
 
@@ -8024,12 +8022,12 @@ window.descargarDatosNube = async function() {
     btn.disabled = false;
   } catch (e) {
     alert('Error: ' + e.message);
-    btn.textContent = '☁️ Datos descargados';
+    btn.textContent = '☁️ Descargar resultados (Nube)';
     btn.disabled = false;
   }
 };
 
-window.verDetalleAlumno = function(nombre) {
+window.verDetalleAlumnoV2 = function(nombre) {
   const alumno = window.__alumnosCache ? window.__alumnosCache[nombre] : null;
   if (!alumno) return;
 
@@ -8068,7 +8066,6 @@ window.verDetalleAlumno = function(nombre) {
     html += `<p class="text-mute text-sm">No hay historial disponible.</p>`;
   }
 
-  // Usar la función nativa de la app para el modal
   modal({ title: "Detalles del Alumno", html: html, actions: [{ label: "Cerrar", kind: "primary" }] });
 };
      
