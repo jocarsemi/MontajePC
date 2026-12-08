@@ -8039,24 +8039,26 @@ window.descargarDatosNube = async function() {
   btn.textContent = 'Descargando...';
   btn.disabled = true;
   
-  if (!window.firebaseReady) { alert('Firebase cargando...'); btn.textContent = '☁️ Descargar'; btn.disabled = false; return; }
+  if (!window.firebaseReady) { alert('Firebase cargando...'); btn.textContent = '☁️ Datos descargados'; btn.disabled = false; return; }
   
   try {
     const snapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, 'alumnos'));
     const alumnos = [];
     snapshot.forEach(d => alumnos.push(d.data()));
-    if (!alumnos.length) { alert('No hay datos'); btn.textContent = '☁️ Descargar'; btn.disabled = false; return; }
+    if (!alumnos.length) { alert('No hay datos'); btn.textContent = '☁️ Datos descargados'; btn.disabled = false; return; }
     
     alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
     window.__alumnosCache = {};
     
-    let html = `<table class="table mt-3"><thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Acción</th></tr></thead><tbody>`;
+    // 1. Tabla de Alumnos (CON EL BOTÓN DE DETALLES)
+    let html = `<table class="table mt-3"><thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Acción</th></tr></thead><tbody>`;
     alumnos.forEach(a => {
       window.__alumnosCache[a.nombre] = a;
       html += `<tr>
         <td class="fw-600">${a.nombre}</td>
-        <td>${a.nivel} (${a.rango})</td>
-        <td class="text-mono">${a.xp}</td>
+        <td>${a.nivel || '-'} (${a.rango || '-'})</td>
+        <td class="text-mono">${a.xp || 0}</td>
+        <td>${a.incidenciasResueltas || 0}</td>
         <td><button class="btn btn-sm btn-primary" onclick="verDetalleAlumno('${a.nombre}')">Ver Detalles</button></td>
       </tr>`;
     });
@@ -8064,21 +8066,49 @@ window.descargarDatosNube = async function() {
     const root = document.querySelector('[data-region="teacher-participants"]');
     if (root) root.innerHTML = html;
 
-    // Historial de errores
-    let histHtml = `<table class="table"><thead><tr><th>Técnico</th><th>Incidencia</th><th>Resultado</th><th>Error</th></tr></thead><tbody>`;
+    // 2. Tabla de Errores por Categoría (LA QUE ESTABA VACÍA)
+    const totalErrores = {};
     alumnos.forEach(a => {
-      if (a.historialReciente) {
+      if (a.erroresPorCategoria) {
+        for (const [cat, cant] of Object.entries(a.erroresPorCategoria)) {
+          totalErrores[cat] = (totalErrores[cat] || 0) + cant;
+        }
+      }
+    });
+    
+    const erroresArr = Object.entries(totalErrores).sort((a, b) => b[1] - a[1]);
+    let errHtml = `<table class="table"><thead><tr><th>Categoría</th><th>Fallos Totales</th></tr></thead><tbody>`;
+    if (erroresArr.length === 0) {
+      errHtml += `<tr><td colspan="2" class="text-mute">Ningún error registrado</td></tr>`;
+    } else {
+      erroresArr.forEach(e => {
+        errHtml += `<tr><td class="fw-600">${e[0].toUpperCase()}</td><td><span class="chip danger">${e[1]} fallos</span></td></tr>`;
+      });
+    }
+    errHtml += `</tbody></table>`;
+    
+    const errRoot = document.querySelector('[data-region="teacher-errors"]');
+    if (errRoot) errRoot.innerHTML = errHtml;
+
+    // 3. Tabla de Historial General (la que va abajo)
+    let histHtml = `<table class="table"><thead><tr><th>Técnico</th><th>Incidencia</th><th>Resultado</th><th>Error</th></tr></thead><tbody>`;
+    let hayHistorial = false;
+    alumnos.forEach(a => {
+      if (a.historialReciente && a.historialReciente.length > 0) {
+        hayHistorial = true;
         a.historialReciente.slice(0, 10).forEach(h => {
           histHtml += `<tr>
             <td>${a.nombre}</td>
             <td>${h.incidentId}</td>
             <td>${h.success ? '<span class="chip ok">OK</span>' : '<span class="chip danger">Fallo</span>'}</td>
-            <td class="text-danger text-sm">${h.errorDetallado || 'Ninguno'}</td>
+            <td class="text-danger text-sm">${h.errorDetallado && h.errorDetallado !== 'Ninguno' ? h.errorDetallado : '-'}</td>
           </tr>`;
         });
       }
     });
+    if (!hayHistorial) histHtml += `<tr><td colspan="4" class="text-mute">No hay historial registrado</td></tr>`;
     histHtml += `</tbody></table>`;
+    
     const histRoot = document.querySelector('[data-region="teacher-history"]');
     if (histRoot) histRoot.innerHTML = histHtml;
 
@@ -8087,7 +8117,7 @@ window.descargarDatosNube = async function() {
     btn.disabled = false;
   } catch (e) {
     alert('Error: ' + e.message);
-    btn.textContent = '☁️ Descargar resultados';
+    btn.textContent = '☁️ Datos descargados';
     btn.disabled = false;
   }
 };
@@ -8099,7 +8129,7 @@ window.verDetalleAlumno = function(nombre) {
   let html = `
     <div class="mb-3">
       <h4 class="fw-700 text-lg">Estadísticas de ${alumno.nombre}</h4>
-      <p class="text-sm text-dim">Nivel: ${alumno.nivel} (${alumno.rango}) | XP: ${alumno.xp} | Resueltas: ${alumno.incidenciasResueltas}</p>
+      <p class="text-sm text-dim">Nivel: ${alumno.nivel || '-'} (${alumno.rango || '-'}) | XP: ${alumno.xp || 0} | Resueltas: ${alumno.incidenciasResueltas || 0}</p>
     </div>
   `;
 
@@ -8131,6 +8161,7 @@ window.verDetalleAlumno = function(nombre) {
     html += `<p class="text-mute text-sm">No hay historial disponible.</p>`;
   }
 
+  // Usar la función nativa de la app para el modal
   modal({ title: "Detalles del Alumno", html: html, actions: [{ label: "Cerrar", kind: "primary" }] });
 };
      
