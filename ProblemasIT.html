@@ -1324,15 +1324,14 @@ window.descargarDatosNube = async function() {
     if (errRoot) errRoot.innerHTML = errHtml;
 
     // 3. Tabla de Historial
+      // 3. Tabla de Historial
     let todasLasIncidencias = [];
     alumnos.forEach(a => {
       if (a.historialReciente && Array.isArray(a.historialReciente)) {
         a.historialReciente.forEach(h => {
-          let errorAsociado = "Ninguno";
-          if (a.erroresDetallados && Array.isArray(a.erroresDetallados)) {
-             const errEncontrado = a.erroresDetallados.find(e => e.incidencia === h.incidentId);
-             if (errEncontrado) errorAsociado = errEncontrado.error;
-          }
+          // Leemos el error directamente de la incidencia
+          let errorAsociado = h.errorDetallado || "Ninguno";
+          
           todasLasIncidencias.push({
             tecnico: a.nombre,
             incidencia: h.incidentId,
@@ -6771,7 +6770,7 @@ const UI = (function(){
     } 
 
     
-      else if (s.phase === "fix"){
+    else if (s.phase === "fix"){
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Confirmar diagnóstico y reparación", onclick: () => {
         const causeId = $('[data-region="fix-cause"]').value;
         const repairId = $('[data-region="fix-repair"]').value;
@@ -6784,15 +6783,22 @@ const UI = (function(){
         const just = $('[data-region="fix-justify"]').value;
         const r = ENGINE.submitFix(s, causeId, repairId, just);
         
-        // --- GUARDAR EL ERROR EN EL HISTORIAL DE LA INCIDENCIA ---
-       if (!r.diagOk || !r.repairOk) {
+        // --- GUARDAR EL ERROR DIRECTAMENTE EN EL PERFIL (A PRUEBA DE BALAS) ---
+        if (!r.diagOk || !r.repairOk) {
           const causaTexto = $('[data-region="fix-cause"]').options[$('[data-region="fix-cause"]').selectedIndex].text;
           const repairTexto = $('[data-region="fix-repair"]').options[$('[data-region="fix-repair"]').selectedIndex].text;
-          s.errorDetallado = `Causa elegida: "${causaTexto}" | Reparación: "${repairTexto}"`;
-        } else {
-          s.errorDetallado = "Ninguno";
+          const textoError = `Causa: "${causaTexto}" | Reparación: "${repairTexto}"`;
+          
+          // Lo guardamos en el perfil inmediatamente
+          const profile = PROFILE.get();
+          // Buscamos el registro de esta incidencia en el historial y le añadimos el error
+          const histItem = profile.history.find(h => h.incidentId === s.incidentId);
+          if (histItem) {
+            histItem.errorDetallado = textoError;
+            PROFILE.persist(); // Guardamos en LocalStorage
+          }
         }
-        // ---------------------------------------------------------
+        // ----------------------------------------------------------------------
 
         SESSION.save(s);
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
@@ -6805,8 +6811,7 @@ const UI = (function(){
           renderIncident($("#view-root"));
         }
       }}));
-    }
-       
+    }  
     else if (s.phase === "verify"){
       // Se maneja en la vista
     } 
@@ -6828,7 +6833,7 @@ const UI = (function(){
             errores[h.category] = (errores[h.category] || 0) + 1;
           });
 
-          const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
+                  const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
           const dataToSave = {
             nombre: techName,
             ultimaActualizacion: new Date().toISOString(),
@@ -6836,12 +6841,12 @@ const UI = (function(){
             nivel: PROFILE.stats().level,
             rango: PROFILE.stats().rankName,
             incidenciasResueltas: PROFILE.stats().resolved,
-            historialReciente: PROFILE.stats().history.slice(0, 5),
+            // AHORA ENVIAMOS EL HISTORIAL COMPLETO (que ya contiene el error dentro de cada incidencia)
+            historialReciente: PROFILE.stats().history.slice(0, 10), 
             ultimaIncidencia: s.incidentId,
             puntuacion: result.final,
             exito: result.success,
-            erroresPorCategoria: errores,
-            errorDetallado: s.errorDetallado || "Ninguno" // <-- EL SANTO GRIAL
+            erroresPorCategoria: errores
           };
 
           window.fb_setDoc(docRef, dataToSave, { merge: true })
