@@ -6939,13 +6939,11 @@ const UI = (function(){
      BINDINGS GLOBALES + BOOTSTRAP
      ============================================================ */
   function bindGlobalEvents(){
-    /* Navegación */
     $$(".nav-item").forEach(btn => {
       btn.addEventListener("click", () => goto(btn.dataset.view));
     });
     $("#btn-menu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
 
-    /* Delegación para data-action="goto-view" */
     document.addEventListener("click", (e) => {
       const t = e.target.closest("[data-action]");
       if (!t) return;
@@ -6965,7 +6963,6 @@ const UI = (function(){
     refreshTopbar();
     bindGlobalEvents();
 
-    /* Reanudar sesión activa si existe */
     const active = SESSION.resume();
     if (active){
       state.session = active;
@@ -6975,14 +6972,12 @@ const UI = (function(){
       goto("dashboard");
     }
 
-    /* Sincronización entre pestañas */
     window.addEventListener("storage", (e) => {
       if (e.key && e.key.indexOf("itsc.") === 0){
         refreshTopbar();
       }
     });
 
-    /* Persistir sesión cada 5 segundos */
     setInterval(() => {
       if (state.session && !state.session.finished) SESSION.save(state.session);
     }, 5000);
