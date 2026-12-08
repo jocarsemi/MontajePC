@@ -6703,6 +6703,7 @@ const UI = (function(){
      /* ---------- Acciones por fase ---------- */
    /* ---------- Acciones por fase ---------- */
   /* ---------- Acciones por fase ---------- */
+  /* ---------- Acciones por fase ---------- */
   function renderPhaseActions(root){
     const s = state.session;
     if (!s) return;
@@ -6738,26 +6739,29 @@ const UI = (function(){
           return;
         }
         
-        const just = $('[data-region="fix-justify"]').value;
-        const r = ENGINE.submitFix(s, causeId, repairId, just);
-        
-        // --- GUARDAR ERROR ---
-        if (!r.diagOk || !r.repairOk) {
-          const causeSel = $('[data-region="fix-cause"]');
-          const repairSel = $('[data-region="fix-repair"]');
-          const causaTexto = causeSel.options[causeSel.selectedIndex].text;
-          const repairTexto = repairSel.options[repairSel.selectedIndex].text;
-          s.errorDetallado = `Causa elegida: "${causaTexto}" | Reparación: "${repairTexto}"`;
+        const causeSel = $('[data-region="fix-cause"]');
+        const repairSel = $('[data-region="fix-repair"]');
+        const causaTexto = causeSel.options[causeSel.selectedIndex].text;
+        const repairTexto = repairSel.options[repairSel.selectedIndex].text;
 
-          const profile = PROFILE.get();
-          const histItem = profile.history.find(h => h.incidentId === s.incidentId);
-          if (histItem) {
-            histItem.errorDetallado = s.errorDetallado;
-            PROFILE.persist();
-          }
-        } else {
-          s.errorDetallado = "Ninguno";
-        }
+        const r = ENGINE.submitFix(s, causeId, repairId, $('[data-region="fix-justify"]').value);
+        
+        // --- REGISTRO DE AUDITORÍA (GUARDAR EL ERROR) ---
+        const profile = PROFILE.get();
+        const attemptRecord = {
+          incidentId: s.incidentId,
+          category: inc.category,
+          title: inc.title + " (Intento)",
+          score: 0,
+          success: r.diagOk && r.repairOk,
+          seconds: s.elapsedSec,
+          at: Date.now(),
+          mode: s.mode,
+          errorDetallado: (r.diagOk && r.repairOk) ? "Ninguno" : `Causa: "${causaTexto}" | Reparación: "${repairTexto}"`
+        };
+        profile.history.unshift(attemptRecord);
+        PROFILE.persist();
+        // -----------------------------------------------
 
         SESSION.save(s);
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
@@ -6781,7 +6785,7 @@ const UI = (function(){
         const result = SESSION.finish(s);
         const techName = PROFILE.stats().techName;
         
-        // GUARDAR EN FIREBASE
+        // GUARDAR EN FIREBASE CON EL HISTORIAL (que ya incluye los errores)
         if (window.firebaseReady && techName && techName !== "Técnico") {
           const profile = PROFILE.stats();
           const erroresCat = {};
@@ -6798,7 +6802,7 @@ const UI = (function(){
             ultimaActualizacion: new Date().toISOString(),
             xp: profile.xp, nivel: profile.level, rango: profile.rankName,
             incidenciasResueltas: profile.resolved,
-            historialReciente: profile.history.slice(0, 15), // ¡Aquí viajan los errores!
+            historialReciente: profile.history.slice(0, 20), // Aquí viajan los errores guardados
             erroresPorCategoria: erroresCat,
             justificacionFinal: s.justification || ""
           };
@@ -6806,7 +6810,10 @@ const UI = (function(){
           window.fb_setDoc(docRef, dataToSave, { merge: true }).catch(e => console.error(e));
         }
 
-        state.session = null; stopTimer(); refreshTopbar(); showResult(inc, s, result);
+        state.session = null; 
+        stopTimer(); 
+        refreshTopbar(); 
+        showResult(inc, s, result);
       }}));
     }
   }
