@@ -6771,7 +6771,7 @@ const UI = (function(){
     } 
 
     
-       else if (s.phase === "fix"){
+      else if (s.phase === "fix"){
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Confirmar diagnóstico y reparación", onclick: () => {
         const causeId = $('[data-region="fix-cause"]').value;
         const repairId = $('[data-region="fix-repair"]').value;
@@ -6784,18 +6784,15 @@ const UI = (function(){
         const just = $('[data-region="fix-justify"]').value;
         const r = ENGINE.submitFix(s, causeId, repairId, just);
         
-        // --- NUEVO: GUARDAR EL ERROR DETALLADO ---
+        // --- GUARDAR EL ERROR EN EL HISTORIAL DE LA INCIDENCIA ---
         if (!r.diagOk || !r.repairOk) {
-          if (!s.historialErrores) s.historialErrores = [];
           const causaTexto = $('[data-region="fix-cause"]').options[$('[data-region="fix-cause"]').selectedIndex].text;
           const repairTexto = $('[data-region="fix-repair"]').options[$('[data-region="fix-repair"]').selectedIndex].text;
-          
-          s.historialErrores.push({
-             incidencia: inc.id,
-             error: `Causa elegida: "${causaTexto}" | Reparación: "${repairTexto}"`
-          });
+          s.errorDetallado = `Causa elegida: "${causaTexto}" | Reparación: "${repairTexto}"`;
+        } else {
+          s.errorDetallado = "Ninguno";
         }
-        // -----------------------------------------
+        // ---------------------------------------------------------
 
         SESSION.save(s);
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
@@ -7640,7 +7637,7 @@ window.__renderEditor = renderEditorView;
         });
 
         const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
-        const dataToSave = {
+              const dataToSave = {
           nombre: techName,
           ultimaActualizacion: new Date().toISOString(),
           xp: PROFILE.stats().xp,
@@ -7652,8 +7649,7 @@ window.__renderEditor = renderEditorView;
           puntuacion: scoringResult.final,
           exito: scoringResult.success,
           erroresPorCategoria: errores,
-          // NUEVO: Enviamos los errores de esta sesión y los anteriores
-          erroresDetallados: session.historialErrores || [] 
+          errorDetallado: session.errorDetallado || "Ninguno" // <-- AÑADE ESTA LÍNEA
         };
 
         window.fb_setDoc(docRef, dataToSave, { merge: true })
