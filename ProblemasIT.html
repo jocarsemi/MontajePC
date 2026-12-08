@@ -6634,7 +6634,7 @@ const UI = (function(){
         advance("fix");
       }}));
     } 
-       else if (s.phase === "fix"){
+    else if (s.phase === "fix"){
       wrap.appendChild(el("button", { class:"btn btn-primary", text:"Confirmar diagnóstico y reparación", onclick: () => {
         const causeId = $('[data-region="fix-cause"]').value;
         const repairId = $('[data-region="fix-repair"]').value;
@@ -6647,17 +6647,27 @@ const UI = (function(){
         const just = $('[data-region="fix-justify"]').value;
         const r = ENGINE.submitFix(s, causeId, repairId, just);
         
-        // GUARDAR EL ERROR DIRECTAMENTE EN LA SESIÓN
+        // --- GUARDAR EL ERROR EN EL HISTORIAL INMEDIATAMENTE ---
         if (!r.diagOk || !r.repairOk) {
           const causeSel = $('[data-region="fix-cause"]');
           const repairSel = $('[data-region="fix-repair"]');
           const causaTexto = causeSel.options[causeSel.selectedIndex].text;
           const repairTexto = repairSel.options[repairSel.selectedIndex].text;
           
-          if (!s.historialErrores) s.historialErrores = [];
-          s.historialErrores.push(`Fase Diagnóstico: Falló. Causa elegida: "${causaTexto}" | Reparación elegida: "${repairTexto}"`);
+          // Guardamos el texto en la sesión
+          s.errorDetallado = `Causa elegida: "${causaTexto}" | Reparación: "${repairTexto}"`;
+
+          // Y lo inyectamos en el perfil local inmediatamente para que no se pierda
+          const profile = PROFILE.get();
+          const histItem = profile.history.find(h => h.incidentId === s.incidentId);
+          if (histItem) {
+            histItem.errorDetallado = s.errorDetallado;
+            PROFILE.persist();
+          }
+        } else {
+          s.errorDetallado = "Ninguno";
         }
-        // -----------------------------------------
+        // -------------------------------------------------------
 
         SESSION.save(s);
         toast(r.diagOk && r.repairOk ? "Correcto" : "Revisa el diagnóstico", r.consequence, r.diagOk && r.repairOk ? "ok" : "warn");
@@ -6684,13 +6694,14 @@ const UI = (function(){
         if (window.firebaseReady && techName && techName !== "Técnico") {
           const profile = PROFILE.stats();
           
-          // Recopilamos errores por categoría
+          // Agrupamos errores por categoría
           const erroresCat = {};
           profile.history.filter(h => !h.success).forEach(h => {
             erroresCat[h.category] = (erroresCat[h.category] || 0) + 1;
           });
 
           const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
+          
           const dataToSave = {
             nombre: techName,
             ultimaActualizacion: new Date().toISOString(),
@@ -6698,15 +6709,14 @@ const UI = (function(){
             nivel: profile.level,
             rango: profile.rankName,
             incidenciasResueltas: profile.resolved,
+            // AQUÍ ESTÁ LA MAGIA: Enviamos el historial que ya contiene los errores
             historialReciente: profile.history.slice(0, 10),
             erroresPorCategoria: erroresCat,
-            // Añadimos los errores de esta sesión para que se vean en el panel
-            erroresSesion: s.historialErrores || [],
             justificacionFinal: s.justification || ""
           };
 
           window.fb_setDoc(docRef, dataToSave, { merge: true })
-            .then(() => console.log("✅ Guardado en Firebase:", techName))
+            .then(() => console.log("✅ Guardado en Firebase con errores integrados:", techName))
             .catch((e) => console.error("❌ Error Firebase:", e.message));
         }
 
@@ -8101,28 +8111,21 @@ window.verDetalleAlumno = function(nombre) {
     </div>`;
   }
 
-  // Mostrar errores detallados de las fases
-  html += `<h4 class="fw-700 mb-2">Errores en Fases (Hipótesis/Diagnóstico)</h4>`;
-  if (alumno.erroresSesion && alumno.erroresSesion.length > 0) {
-    html += `<ul style="list-style:disc; padding-left:20px; color:var(--danger); font-size:14px;">`;
-    alumno.erroresSesion.forEach(e => {
-      html += `<li class="mb-1">${e}</li>`;
-    });
-    html += `</ul>`;
-  } else {
-    html += `<p class="text-mute text-sm">No hay errores registrados en las fases.</p>`;
-  }
-
-  // Mostrar historial reciente
-  html += `<h4 class="fw-700 mt-4 mb-2">Historial Reciente</h4>`;
+  // Mostrar historial reciente CON LOS ERRORES DENTRO
+  html += `<h4 class="fw-700 mt-4 mb-2">Historial Reciente y Errores</h4>`;
   if (alumno.historialReciente && alumno.historialReciente.length > 0) {
-    html += `<table class="table text-sm"><thead><tr><th>Incidencia</th><th>Resultado</th><th>Nota</th></tr></thead><tbody>`;
+    html += `<table class="table text-sm"><thead><tr><th>Incidencia</th><th>Resultado</th><th>Nota</th><th>Error cometido</th></tr></thead><tbody>`;
     alumno.historialReciente.forEach(h => {
       const color = h.success ? 'var(--accent-3)' : 'var(--danger)';
+      const errorTexto = h.errorDetallado && h.errorDetallado !== "Ninguno" 
+        ? `<span style="color:var(--danger); font-size:12px;">${h.errorDetallado}</span>` 
+        : '<span class="text-mute">-</span>';
+
       html += `<tr>
-        <td>${h.incidentId}</td>
+        <td class="fw-600">${h.incidentId}</td>
         <td style="color:${color}; font-weight:bold;">${h.success ? 'Resuelta' : 'Fallida'}</td>
         <td>${h.score} pts</td>
+        <td>${errorTexto}</td>
       </tr>`;
     });
     html += `</tbody></table>`;
@@ -8137,7 +8140,6 @@ window.verDetalleAlumno = function(nombre) {
     actions: [{ label: "Cerrar", kind: "primary" }]
   });
 };
-
      
 </script>
 </body>
