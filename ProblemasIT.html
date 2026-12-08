@@ -8078,14 +8078,21 @@ window.descargarDatosNube = async function() {
         <td>${a.nivel || '-'} (${a.rango || '-'})</td>
         <td class="text-mono">${a.xp || 0}</td>
         <td>${a.incidenciasResueltas || 0}</td>
-        <td><button class="btn btn-sm btn-primary" onclick="verDetalleAlumno('${a.nombre}')">Ver Detalles</button></td>
+      <td><button class="btn btn-sm btn-primary" data-nombre="${a.nombre}">Ver Detalles</button></td>
       </tr>`;
     });
     html += `</tbody></table>`;
     
     const root = document.querySelector('[data-region="teacher-participants"]');
     if (root) root.innerHTML = html;
-
+    // Conectar los botones de detalles con la función
+    const botonesDetalles = document.querySelectorAll('[data-nombre]');
+    botonesDetalles.forEach(btnDetalle => {
+      btnDetalle.addEventListener('click', (e) => {
+        const nombreAlumno = e.target.getAttribute('data-nombre');
+        verDetalleAlumno(nombreAlumno);
+      });
+    });
     // 4. Tabla de Errores (Usa los de LocalStorage)
     let errHtml = `<table class="table"><thead><tr><th>Técnico</th><th>Incidencia</th><th>Error Cometido</th></tr></thead><tbody>`;
     if (erroresLocales.length === 0) {
