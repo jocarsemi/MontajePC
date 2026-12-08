@@ -6785,7 +6785,7 @@ const UI = (function(){
         const r = ENGINE.submitFix(s, causeId, repairId, just);
         
         // --- GUARDAR EL ERROR EN EL HISTORIAL DE LA INCIDENCIA ---
-        if (!r.diagOk || !r.repairOk) {
+       if (!r.diagOk || !r.repairOk) {
           const causaTexto = $('[data-region="fix-cause"]').options[$('[data-region="fix-cause"]').selectedIndex].text;
           const repairTexto = $('[data-region="fix-repair"]').options[$('[data-region="fix-repair"]').selectedIndex].text;
           s.errorDetallado = `Causa elegida: "${causaTexto}" | Reparación: "${repairTexto}"`;
@@ -6810,40 +6810,52 @@ const UI = (function(){
     else if (s.phase === "verify"){
       // Se maneja en la vista
     } 
-        else if (s.phase === "document"){
+
+           else if (s.phase === "document"){
       wrap.appendChild(el("button", { class:"btn btn-ghost", text:"Imprimir informe", onclick: () => REPORTS.print() }));
       wrap.appendChild(el("button", { class:"btn btn-success btn-lg", text:"Finalizar incidencia", onclick: () => {
         
         // 1. Terminar la sesión normal
         const result = SESSION.finish(s);
         
-        // 2. FORZAR GUARDADO EN FIREBASE AQUÍ MISMO
+        // 2. GUARDADO EN FIREBASE CON TODOS LOS DATOS
         const techName = PROFILE.stats().techName;
         if (window.firebaseReady && techName && techName !== "Técnico") {
+          
+          // Calculamos los errores generales
+          const errores = {};
+          PROFILE.stats().history.filter(h => !h.success).forEach(h => {
+            errores[h.category] = (errores[h.category] || 0) + 1;
+          });
+
           const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
-          window.fb_setDoc(docRef, {
+          const dataToSave = {
             nombre: techName,
             ultimaActualizacion: new Date().toISOString(),
             xp: PROFILE.stats().xp,
             nivel: PROFILE.stats().level,
             rango: PROFILE.stats().rankName,
             incidenciasResueltas: PROFILE.stats().resolved,
+            historialReciente: PROFILE.stats().history.slice(0, 5),
             ultimaIncidencia: s.incidentId,
             puntuacion: result.final,
-            exito: result.success
-          }, { merge: true })
-          .then(() => console.log("✅ Guardado en Firebase:", techName))
-          .catch(e => console.error("❌ Error Firebase:", e.message));
-        }
+            exito: result.success,
+            erroresPorCategoria: errores,
+            errorDetallado: s.errorDetallado || "Ninguno" // <-- EL SANTO GRIAL
+          };
 
-        // 3. Limpiar y mostrar resultados
+          window.fb_setDoc(docRef, dataToSave, { merge: true })
+            .then(() => console.log("✅ Guardado en Firebase con todos los campos:", techName))
+            .catch((e) => console.error("❌ Error Firebase:", e.message));
+        }
+        // -------------------------------------
+
         state.session = null;
         stopTimer();
         refreshTopbar();
         showResult(inc, s, result);
       }}));
     }
-  }
 
   function advance(target){
     const s = state.session;
@@ -7616,56 +7628,7 @@ window.__renderEditor = renderEditorView;
 /* ============================================================
    SINCRONIZACIÓN FINAL CON FIREBASE (v2 - Espera activa)
    ============================================================ */
-(function syncFirebaseAlFinal() {
-  const originalSave = PROFILE.recordIncident;
 
-  PROFILE.recordIncident = function(session, scoringResult) {
-    const result = originalSave.call(PROFILE, session, scoringResult);
-
-    let intentos = 0;
-    const interval = setInterval(() => {
-      intentos++;
-      const techName = PROFILE.stats().techName;
-      
-      if (window.firebaseReady && techName && techName !== "Técnico") {
-        clearInterval(interval);
-        
-        // Calculamos los errores para enviarlos a la nube
-        const errores = {};
-        PROFILE.stats().history.filter(h => !h.success).forEach(h => {
-          errores[h.category] = (errores[h.category] || 0) + 1;
-        });
-
-        const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
-              const dataToSave = {
-          nombre: techName,
-          ultimaActualizacion: new Date().toISOString(),
-          xp: PROFILE.stats().xp,
-          nivel: PROFILE.stats().level,
-          rango: PROFILE.stats().rankName,
-          incidenciasResueltas: PROFILE.stats().resolved,
-          historialReciente: PROFILE.stats().history.slice(0, 5),
-          ultimaIncidencia: session.incidentId,
-          puntuacion: scoringResult.final,
-          exito: scoringResult.success,
-          erroresPorCategoria: errores,
-          errorDetallado: session.errorDetallado || "Ninguno" // <-- AÑADE ESTA LÍNEA
-        };
-
-        window.fb_setDoc(docRef, dataToSave, { merge: true })
-          .then(() => console.log("✅ Guardado en Firebase:", techName))
-          .catch((e) => console.error("❌ Error Firebase:", e.message));
-          
-      } else if (intentos > 50) {
-        clearInterval(interval);
-        console.warn("Firebase no cargó a tiempo o el nombre es 'Técnico'.");
-      }
-    }, 100);
-
-    return result;
-  };
-})();
-  
 
 
 
