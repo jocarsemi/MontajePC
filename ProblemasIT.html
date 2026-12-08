@@ -1257,7 +1257,7 @@ img{max-width:100%}
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
       <!-- BOTÓN CORREGIDO -->
-<button class="btn btn-primary" id="btn-nube" onclick="descargarDatosNube()">☁️ Descargar resultados (Nube)</button>
+<button class="btn btn-primary" id="btn-nube" onclick="if(typeof descargarDatosNube === 'function') { descargarDatosNube(); } else { alert('Error: El código del botón está roto o no se ha cargado. Revisa la consola (F12).'); }">☁️ Descargar resultados (Nube)</button>
     </div>
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
     
@@ -7989,9 +7989,13 @@ window.descargarDatosNube = async function() {
     
     alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
     
-    // 1. Tabla de Alumnos (con botón para ver detalles)
+    // Guardamos los datos en caché para el botón de detalles
+    window.__alumnosCache = {};
+    
+    // 1. Tabla de Alumnos
     let html = `<table class="table mt-3" style="background:var(--bg-panel);"><thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Acción</th></tr></thead><tbody>`;
-    alumnos.forEach((a, index) => {
+    alumnos.forEach(a => {
+      window.__alumnosCache[a.nombre] = a; // Guardamos en caché
       html += `<tr>
         <td class="fw-600">${a.nombre}</td>
         <td>${a.nivel} (${a.rango})</td>
@@ -7999,15 +8003,12 @@ window.descargarDatosNube = async function() {
         <td>${a.incidenciasResueltas}</td>
         <td><button class="btn btn-sm btn-primary" onclick="verDetalleAlumno('${a.nombre}')">Ver Detalles</button></td>
       </tr>`;
-      // Guardamos los datos para que el modal los lea
-      if(!window.__alumnosCache) window.__alumnosCache = {};
-      window.__alumnosCache[a.nombre] = a;
     });
     html += `</tbody></table>`;
     
     const root = document.querySelector('[data-region="teacher-participants"]');
     if (root) root.innerHTML = html;
-
+    
     // 2. Tabla de Errores
     const totalErrores = {};
     alumnos.forEach(a => {
