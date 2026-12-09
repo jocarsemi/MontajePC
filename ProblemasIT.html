@@ -1256,8 +1256,8 @@ img{max-width:100%}
         <h1 class="view-title">Panel docente</h1>
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
-      <!-- BOTÓN LIMPIO -->
-     <button class="btn btn-primary" id="btn-nube" onclick="
+      <!-- BOTÓN CORREGIDO -->
+<button class="btn btn-primary" id="btn-nube" onclick="
   const btn = this;
   btn.textContent = 'Descargando...';
   btn.disabled = true;
@@ -1278,30 +1278,22 @@ img{max-width:100%}
     alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
     window.__alumnosCache = {};
     
-    // 1. Tabla de Alumnos (con comillas simples para que no rompa)
-    let html = `<table class='table mt-3' style='background:var(--bg-panel);'><thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Acción</th></tr></thead><tbody>`;
+    // 1. Tabla de Alumnos
+    let html = `&lt;table class='table mt-3' style='background:var(--bg-panel);'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Alumno&lt;/th&gt;&lt;th&gt;Nivel&lt;/th&gt;&lt;th&gt;XP&lt;/th&gt;&lt;th&gt;Resueltas&lt;/th&gt;&lt;th&gt;Acción&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
     alumnos.forEach(a => {
       window.__alumnosCache[a.nombre] = a;
-      html += `<tr>
-        <td class='fw-600'>${a.nombre}</td>
-        <td>${a.nivel || '-'} (${a.rango || '-'})</td>
-        <td class='text-mono'>${a.xp || 0}</td>
-        <td>${a.incidenciasResueltas || 0}</td>
-        <td><button class='btn btn-sm btn-primary' data-nombre='${a.nombre}'>Ver Detalles</button></td>
-      </tr>`;
+      html += `&lt;tr&gt;
+        &lt;td class='fw-600'&gt;${a.nombre}&lt;/td&gt;
+        &lt;td&gt;${a.nivel || '-'} (${a.rango || '-'})&lt;/td&gt;
+        &lt;td class='text-mono'&gt;${a.xp || 0}&lt;/td&gt;
+        &lt;td&gt;${a.incidenciasResueltas || 0}&lt;/td&gt;
+        &lt;td&gt;&lt;button class='btn btn-sm btn-primary' onclick='verDetalleAlumno(&quot;${a.nombre}&quot;)'&gt;Ver Detalles&lt;/button&gt;&lt;/td&gt;
+      &lt;/tr&gt;`;
     });
-    html += `</tbody></table>`;
+    html += `&lt;/tbody&gt;&lt;/table&gt;`;
     
-    const root = document.querySelector('[data-region="teacher-participants"]');
+    const root = document.querySelector('[data-region=&quot;teacher-participants&quot;]');
     if (root) root.innerHTML = html;
-
-    // Conectar los botones de detalles
-    document.querySelectorAll('[data-nombre]').forEach(btnDetalle => {
-      btnDetalle.addEventListener('click', (e) => {
-        const nombreAlumno = e.target.getAttribute('data-nombre');
-        if (window.verDetalleAlumno) window.verDetalleAlumno(nombreAlumno);
-      });
-    });
     
     // 2. Tabla de Errores
     const totalErrores = {};
@@ -1314,39 +1306,39 @@ img{max-width:100%}
     });
     
     const erroresArr = Object.entries(totalErrores).sort((a, b) => b[1] - a[1]);
-    let errHtml = `<table class='table'><thead><tr><th>Categoría</th><th>Fallos Totales</th></tr></thead><tbody>`;
+    let errHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Categoría&lt;/th&gt;&lt;th&gt;Fallos Totales&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
     if (erroresArr.length === 0) {
-      errHtml += `<tr><td colspan='2' class='text-mute'>Ningún error registrado</td></tr>`;
+      errHtml += `&lt;tr&gt;&lt;td colspan='2' class='text-mute'&gt;Ningún error registrado&lt;/td&gt;&lt;/tr&gt;`;
     } else {
       erroresArr.forEach(e => {
-        errHtml += `<tr><td class='fw-600'>${e[0].toUpperCase()}</td><td><span class='chip danger'>${e[1]} fallos</span></td></tr>`;
+        errHtml += `&lt;tr&gt;&lt;td class='fw-600'&gt;${e[0].toUpperCase()}&lt;/td&gt;&lt;td&gt;&lt;span class='chip danger'&gt;${e[1]} fallos&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;`;
       });
     }
-    errHtml += `</tbody></table>`;
+    errHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
     
-    const errRoot = document.querySelector('[data-region="teacher-errors"]');
+    const errRoot = document.querySelector('[data-region=&quot;teacher-errors&quot;]');
     if (errRoot) errRoot.innerHTML = errHtml;
 
     // 3. Tabla de Historial
-    let histHtml = `<table class='table'><thead><tr><th>Técnico</th><th>Incidencia</th><th>Resultado</th><th>Error</th></tr></thead><tbody>`;
+    let histHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Técnico&lt;/th&gt;&lt;th&gt;Incidencia&lt;/th&gt;&lt;th&gt;Resultado&lt;/th&gt;&lt;th&gt;Error&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
     let hayHistorial = false;
     alumnos.forEach(a => {
-      if (a.historialReciente && a.historialReciente.length > 0) {
+      if (a.historialReciente && a.historialReciente.length &gt; 0) {
         hayHistorial = true;
         a.historialReciente.slice(0, 10).forEach(h => {
-          histHtml += `<tr>
-            <td>${a.nombre}</td>
-            <td>${h.incidentId}</td>
-            <td>${h.success ? '<span class="chip ok">OK</span>' : '<span class="chip danger">Fallo</span>'}</td>
-            <td class='text-danger text-sm'>${h.errorDetallado && h.errorDetallado !== 'Ninguno' ? h.errorDetallado : '-'}</td>
-          </tr>`;
+          histHtml += `&lt;tr&gt;
+            &lt;td&gt;${a.nombre}&lt;/td&gt;
+            &lt;td&gt;${h.incidentId}&lt;/td&gt;
+            &lt;td&gt;${h.success ? '&lt;span class=&quot;chip ok&quot;&gt;OK&lt;/span&gt;' : '&lt;span class=&quot;chip danger&quot;&gt;Fallo&lt;/span&gt;'}&lt;/td&gt;
+            &lt;td class='text-danger text-sm'&gt;${h.errorDetallado && h.errorDetallado !== 'Ninguno' ? h.errorDetallado : '-'}&lt;/td&gt;
+          &lt;/tr&gt;`;
         });
       }
     });
-    if (!hayHistorial) histHtml += `<tr><td colspan='4' class='text-mute'>No hay historial registrado</td></tr>`;
-    histHtml += `</tbody></table>`;
+    if (!hayHistorial) histHtml += `&lt;tr&gt;&lt;td colspan='4' class='text-mute'&gt;No hay historial registrado&lt;/td&gt;&lt;/tr&gt;`;
+    histHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
     
-    const histRoot = document.querySelector('[data-region="teacher-history"]');
+    const histRoot = document.querySelector('[data-region=&quot;teacher-history&quot;]');
     if (histRoot) histRoot.innerHTML = histHtml;
 
     btn.textContent = '✅ Datos descargados';
@@ -1359,7 +1351,6 @@ img{max-width:100%}
   });
 ">☁️ Descargar resultados</button>
     </div>
-    
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
     
     <div class="grid grid-2">
