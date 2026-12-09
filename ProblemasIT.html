@@ -1257,99 +1257,7 @@ img{max-width:100%}
         <p class="view-sub">Gestión local de participantes y resultados. Función de gestión en el navegador, sin cuentas reales.</p>
       </div>
       <!-- BOTÓN CORREGIDO -->
-<button class="btn btn-primary" id="btn-nube" onclick="
-  const btn = this;
-  btn.textContent = 'Descargando...';
-  btn.disabled = true;
-  
-  if (!window.firebaseReady) {
-    alert('Firebase aún se está cargando'); btn.textContent = '☁️ Descargar resultados'; btn.disabled = false; return;
-  }
-  
-  import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js').then(async (m) => {
-    const snapshot = await m.getDocs(m.collection(window.fb_db, 'alumnos'));
-    const alumnos = [];
-    snapshot.forEach(d => alumnos.push(d.data()));
-    
-    if (!alumnos.length) {
-      alert('No hay datos en la nube'); btn.textContent = '☁️ Descargar resultados'; btn.disabled = false; return;
-    }
-    
-    alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
-    window.__alumnosCache = {};
-    
-    // 1. Tabla de Alumnos
-    let html = `&lt;table class='table mt-3' style='background:var(--bg-panel);'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Alumno&lt;/th&gt;&lt;th&gt;Nivel&lt;/th&gt;&lt;th&gt;XP&lt;/th&gt;&lt;th&gt;Resueltas&lt;/th&gt;&lt;th&gt;Acción&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
-    alumnos.forEach(a => {
-      window.__alumnosCache[a.nombre] = a;
-      html += `&lt;tr&gt;
-        &lt;td class='fw-600'&gt;${a.nombre}&lt;/td&gt;
-        &lt;td&gt;${a.nivel || '-'} (${a.rango || '-'})&lt;/td&gt;
-        &lt;td class='text-mono'&gt;${a.xp || 0}&lt;/td&gt;
-        &lt;td&gt;${a.incidenciasResueltas || 0}&lt;/td&gt;
-        &lt;td&gt;&lt;button class='btn btn-sm btn-primary' onclick='verDetalleAlumno(&quot;${a.nombre}&quot;)'&gt;Ver Detalles&lt;/button&gt;&lt;/td&gt;
-      &lt;/tr&gt;`;
-    });
-    html += `&lt;/tbody&gt;&lt;/table&gt;`;
-    
-    const root = document.querySelector('[data-region=&quot;teacher-participants&quot;]');
-    if (root) root.innerHTML = html;
-    
-    // 2. Tabla de Errores
-    const totalErrores = {};
-    alumnos.forEach(a => {
-      if (a.erroresPorCategoria) {
-        for (const [cat, cant] of Object.entries(a.erroresPorCategoria)) {
-          totalErrores[cat] = (totalErrores[cat] || 0) + cant;
-        }
-      }
-    });
-    
-    const erroresArr = Object.entries(totalErrores).sort((a, b) => b[1] - a[1]);
-    let errHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Categoría&lt;/th&gt;&lt;th&gt;Fallos Totales&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
-    if (erroresArr.length === 0) {
-      errHtml += `&lt;tr&gt;&lt;td colspan='2' class='text-mute'&gt;Ningún error registrado&lt;/td&gt;&lt;/tr&gt;`;
-    } else {
-      erroresArr.forEach(e => {
-        errHtml += `&lt;tr&gt;&lt;td class='fw-600'&gt;${e[0].toUpperCase()}&lt;/td&gt;&lt;td&gt;&lt;span class='chip danger'&gt;${e[1]} fallos&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;`;
-      });
-    }
-    errHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
-    
-    const errRoot = document.querySelector('[data-region=&quot;teacher-errors&quot;]');
-    if (errRoot) errRoot.innerHTML = errHtml;
-
-    // 3. Tabla de Historial
-    let histHtml = `&lt;table class='table'&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Técnico&lt;/th&gt;&lt;th&gt;Incidencia&lt;/th&gt;&lt;th&gt;Resultado&lt;/th&gt;&lt;th&gt;Error&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;`;
-    let hayHistorial = false;
-    alumnos.forEach(a => {
-      if (a.historialReciente && a.historialReciente.length &gt; 0) {
-        hayHistorial = true;
-        a.historialReciente.slice(0, 10).forEach(h => {
-          histHtml += `&lt;tr&gt;
-            &lt;td&gt;${a.nombre}&lt;/td&gt;
-            &lt;td&gt;${h.incidentId}&lt;/td&gt;
-            &lt;td&gt;${h.success ? '&lt;span class=&quot;chip ok&quot;&gt;OK&lt;/span&gt;' : '&lt;span class=&quot;chip danger&quot;&gt;Fallo&lt;/span&gt;'}&lt;/td&gt;
-            &lt;td class='text-danger text-sm'&gt;${h.errorDetallado && h.errorDetallado !== 'Ninguno' ? h.errorDetallado : '-'}&lt;/td&gt;
-          &lt;/tr&gt;`;
-        });
-      }
-    });
-    if (!hayHistorial) histHtml += `&lt;tr&gt;&lt;td colspan='4' class='text-mute'&gt;No hay historial registrado&lt;/td&gt;&lt;/tr&gt;`;
-    histHtml += `&lt;/tbody&gt;&lt;/table&gt;`;
-    
-    const histRoot = document.querySelector('[data-region=&quot;teacher-history&quot;]');
-    if (histRoot) histRoot.innerHTML = histHtml;
-
-    btn.textContent = '✅ Datos descargados';
-    btn.className = 'btn btn-success';
-    btn.disabled = false;
-  }).catch(e => {
-    alert('Error: ' + e.message);
-    btn.textContent = '☁️ Descargar resultados';
-    btn.disabled = false;
-  });
-">☁️ Descargar resultados</button>
+<button class="btn btn-primary" id="btn-nube" onclick="window.descargarDatosNube()">☁️ Descargar resultados</button>
     </div>
     <div class="grid grid-4 mb-4" data-region="teacher-kpis"></div>
     
@@ -6744,18 +6652,23 @@ const UI = (function(){
         const causaTexto = causeSel.options[causeSel.selectedIndex].text;
         const repairTexto = repairSel.options[repairSel.selectedIndex].text;
 
+               // (Dentro del botón de confirmar)
         const r = ENGINE.submitFix(s, causeId, repairId, $('[data-region="fix-justify"]').value);
         
-        // --- SISTEMA DE GUARDADO DIRECTO (A PRUEBA DE BALAS) ---
+        // GUARDAR EL ERROR
         if (!r.diagOk || !r.repairOk) {
-          let erroresGuardados = JSON.parse(localStorage.getItem("itsc_errores_guardados") || "[]");
-          erroresGuardados.push({
-            tecnico: PROFILE.stats().techName,
-            incidencia: s.incidentId,
-            error: `Causa: "${causaTexto}" | Reparación: "${repairTexto}"`,
-            fecha: new Date().toISOString()
-          });
-          localStorage.setItem("itsc_errores_guardados", JSON.stringify(erroresGuardados));
+          const causeSel = $('[data-region="fix-cause"]');
+          const repairSel = $('[data-region="fix-repair"]');
+          const causaTexto = causeSel.options[causeSel.selectedIndex].text;
+          const repairTexto = repairSel.options[repairSel.selectedIndex].text;
+          s.errorDetallado = `Causa elegida: "${causaTexto}" | Reparación: "${repairTexto}"`;
+          
+          const profile = PROFILE.get();
+          const histItem = profile.history.find(h => h.incidentId === s.incidentId);
+          if (histItem) {
+            histItem.errorDetallado = s.errorDetallado;
+            PROFILE.persist();
+          }
         }
         // -----------------------------------------------------
 
@@ -8057,59 +7970,77 @@ window.descargarDatosNube = async function() {
   if (!window.firebaseReady) { alert('Firebase cargando...'); btn.textContent = '☁️ Descargar resultados'; btn.disabled = false; return; }
   
   try {
-    // 1. Leemos de Firebase
     const snapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, 'alumnos'));
     const alumnos = [];
     snapshot.forEach(d => alumnos.push(d.data()));
-    if (!alumnos.length) { alert('No hay datos en la nube'); btn.textContent = '☁️ Descargar resultados'; btn.disabled = false; return; }
+    if (!alumnos.length) { alert('No hay datos'); btn.textContent = '☁️ Descargar resultados'; btn.disabled = false; return; }
     
-    // 2. Leemos los errores del LocalStorage
-    const erroresLocales = JSON.parse(localStorage.getItem("itsc_errores_guardados") || "[]");
-
     alumnos.sort((a, b) => (b.xp || 0) - (a.xp || 0));
     window.__alumnosCache = {};
     
-    // 3. Tabla de Alumnos
+    // 1. Tabla de Alumnos
     let html = `<table class="table mt-3"><thead><tr><th>Alumno</th><th>Nivel</th><th>XP</th><th>Resueltas</th><th>Acción</th></tr></thead><tbody>`;
     alumnos.forEach(a => {
       window.__alumnosCache[a.nombre] = a;
+      // Usamos onclick con comillas simples invertidas escapadas para evitar errores con nombres
       html += `<tr>
         <td class="fw-600">${a.nombre}</td>
         <td>${a.nivel || '-'} (${a.rango || '-'})</td>
         <td class="text-mono">${a.xp || 0}</td>
         <td>${a.incidenciasResueltas || 0}</td>
-      <td><button class="btn btn-sm btn-primary" data-nombre="${a.nombre}">Ver Detalles</button></td>
+        <td><button class="btn btn-sm btn-primary" onclick="window.verDetalleAlumno('${a.nombre.replace(/'/g, "\\'")}')">Ver Detalles</button></td>
       </tr>`;
     });
     html += `</tbody></table>`;
     
     const root = document.querySelector('[data-region="teacher-participants"]');
     if (root) root.innerHTML = html;
-    // Conectar los botones de detalles con la función
-    const botonesDetalles = document.querySelectorAll('[data-nombre]');
-    botonesDetalles.forEach(btnDetalle => {
-      btnDetalle.addEventListener('click', (e) => {
-        const nombreAlumno = e.target.getAttribute('data-nombre');
-        verDetalleAlumno(nombreAlumno);
-      });
+    
+    // 2. Tabla de Errores
+    const totalErrores = {};
+    alumnos.forEach(a => {
+      if (a.erroresPorCategoria) {
+        for (const [cat, cant] of Object.entries(a.erroresPorCategoria)) {
+          totalErrores[cat] = (totalErrores[cat] || 0) + cant;
+        }
+      }
     });
-    // 4. Tabla de Errores (Usa los de LocalStorage)
-    let errHtml = `<table class="table"><thead><tr><th>Técnico</th><th>Incidencia</th><th>Error Cometido</th></tr></thead><tbody>`;
-    if (erroresLocales.length === 0) {
-      errHtml += `<tr><td colspan="3" class="text-mute">No hay errores registrados aún.</td></tr>`;
+    
+    const erroresArr = Object.entries(totalErrores).sort((a, b) => b[1] - a[1]);
+    let errHtml = `<table class="table"><thead><tr><th>Categoría</th><th>Fallos Totales</th></tr></thead><tbody>`;
+    if (erroresArr.length === 0) {
+      errHtml += `<tr><td colspan="2" class="text-mute">Ningún error registrado</td></tr>`;
     } else {
-      erroresLocales.reverse().forEach(e => {
-        errHtml += `<tr>
-          <td class="fw-600">${e.tecnico}</td>
-          <td>${e.incidencia}</td>
-          <td class="text-danger text-sm">${e.error}</td>
-        </tr>`;
+      erroresArr.forEach(e => {
+        errHtml += `<tr><td class="fw-600">${e[0].toUpperCase()}</td><td><span class="chip danger">${e[1]} fallos</span></td></tr>`;
       });
     }
     errHtml += `</tbody></table>`;
     
     const errRoot = document.querySelector('[data-region="teacher-errors"]');
     if (errRoot) errRoot.innerHTML = errHtml;
+
+    // 3. Tabla de Historial
+    let histHtml = `<table class="table"><thead><tr><th>Técnico</th><th>Incidencia</th><th>Resultado</th><th>Error</th></tr></thead><tbody>`;
+    let hayHistorial = false;
+    alumnos.forEach(a => {
+      if (a.historialReciente && a.historialReciente.length > 0) {
+        hayHistorial = true;
+        a.historialReciente.slice(0, 10).forEach(h => {
+          histHtml += `<tr>
+            <td>${a.nombre}</td>
+            <td>${h.incidentId}</td>
+            <td>${h.success ? '<span class="chip ok">OK</span>' : '<span class="chip danger">Fallo</span>'}</td>
+            <td class="text-danger text-sm">${h.errorDetallado && h.errorDetallado !== 'Ninguno' ? h.errorDetallado : '-'}</td>
+          </tr>`;
+        });
+      }
+    });
+    if (!hayHistorial) histHtml += `<tr><td colspan="4" class="text-mute">No hay historial registrado</td></tr>`;
+    histHtml += `</tbody></table>`;
+    
+    const histRoot = document.querySelector('[data-region="teacher-history"]');
+    if (histRoot) histRoot.innerHTML = histHtml;
 
     btn.textContent = '✅ Datos descargados';
     btn.className = 'btn btn-success';
@@ -8123,10 +8054,10 @@ window.descargarDatosNube = async function() {
 
 window.verDetalleAlumno = function(nombre) {
   const alumno = window.__alumnosCache ? window.__alumnosCache[nombre] : null;
-  if (!alumno) return;
-
-  // Buscamos los errores de este alumno en LocalStorage
-  const erroresLocales = JSON.parse(localStorage.getItem("itsc_errores_guardados") || "[]").filter(e => e.tecnico === nombre);
+  if (!alumno) {
+    alert("No se encontraron datos para: " + nombre);
+    return;
+  }
 
   let html = `
     <div class="mb-3">
@@ -8137,25 +8068,31 @@ window.verDetalleAlumno = function(nombre) {
 
   if (alumno.justificacionFinal) {
     html += `<div class="panel mb-3" style="background:var(--bg-input); border-left:3px solid var(--accent); padding:10px;">
-      <strong class="text-sm">Última Justificación del alumno:</strong>
+      <strong class="text-sm">Justificación del alumno:</strong>
       <p class="text-dim text-sm mt-1">${alumno.justificacionFinal}</p>
     </div>`;
   }
 
-  html += `<h4 class="fw-700 mt-4 mb-2">Errores Cometidos (Intentos Fallidos)</h4>`;
-  if (erroresLocales.length > 0) {
-    html += `<table class="table text-sm"><thead><tr><th>Incidencia</th><th>Error</th></tr></thead><tbody>`;
-    erroresLocales.forEach(e => {
+  html += `<h4 class="fw-700 mt-4 mb-2">Historial Reciente y Errores</h4>`;
+  if (alumno.historialReciente && alumno.historialReciente.length > 0) {
+    html += `<table class="table text-sm"><thead><tr><th>Incidencia</th><th>Resultado</th><th>Error cometido</th></tr></thead><tbody>`;
+    alumno.historialReciente.forEach(h => {
+      const color = h.success ? 'var(--accent-3)' : 'var(--danger)';
+      const errorTexto = h.errorDetallado && h.errorDetallado !== "Ninguno" 
+        ? `<span style="color:var(--danger); font-size:12px;">${h.errorDetallado}</span>` : '-';
+
       html += `<tr>
-        <td class="fw-600">${e.incidencia}</td>
-        <td style="color:var(--danger); font-size:12px;">${e.error}</td>
+        <td class="fw-600">${h.incidentId}</td>
+        <td style="color:${color}; font-weight:bold;">${h.success ? 'Resuelta' : 'Fallida'}</td>
+        <td>${errorTexto}</td>
       </tr>`;
     });
     html += `</tbody></table>`;
   } else {
-    html += `<p class="text-mute text-sm">No hay errores registrados para este alumno.</p>`;
+    html += `<p class="text-mute text-sm">No hay historial disponible.</p>`;
   }
 
+  // Abrimos el modal de la aplicación
   modal({ title: "Detalles del Alumno", html: html, actions: [{ label: "Cerrar", kind: "primary" }] });
 };
 </script>
