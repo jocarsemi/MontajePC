@@ -1267,7 +1267,7 @@ img{max-width:100%}
   }
   
   import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js').then(async (m) => {
-    const snapshot = await m.getDocs(m.collection(window.fb_db, 'alumnos'));
+    const snapshot = await m.getDocs(m.collection(window.fb_db, 'pruebas'));
     const alumnos = [];
     snapshot.forEach(d => alumnos.push(d.data()));
     
@@ -6792,7 +6792,7 @@ const UI = (function(){
             }
           });
 
-          const docRef = window.fb_doc(window.fb_db, "alumnos", techName);
+         const docRef = window.fb_doc(window.fb_db, "pruebas", techName);
           const dataToSave = {
             nombre: techName, 
             ultimaActualizacion: new Date().toISOString(),
@@ -8058,7 +8058,7 @@ window.descargarDatosNube = async function() {
   
   try {
     // 1. Leemos de Firebase
-    const snapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, 'alumnos'));
+    const snapshot = await window.fb_getDocs(window.fb_collection(window.fb_db, 'pruebas'));
     const alumnos = [];
     snapshot.forEach(d => alumnos.push(d.data()));
     if (!alumnos.length) { alert('No hay datos en la nube'); btn.textContent = '☁️ Descargar resultados'; btn.disabled = false; return; }
